@@ -5,7 +5,7 @@ import { db } from '../config/firebase';
 import propriedadesData from '../data/propriedades.json';
 import manchetesData from '../data/manchetes.json';
 import toast from 'react-hot-toast';
-import { formatBRL, calcularPatrimonio } from '../utils';
+import { formatBRL, calcularPatrimonio, calcularValorInflacionado } from '../utils';
 import { useSalaGeral, useEstadoBurocracia } from '../hooks/useBancoData';
 import type { Propriedade } from '../types';
 
@@ -21,12 +21,12 @@ export default function PainelBanco() {
   const inadimplentes = jogadores.filter(j => j.saldo < 0);
 
   const [abaInterna, setAbaInterna] = useState<'CAIXA' | 'CARTORIO' | 'JORNAL'>('CAIXA');
+  const [jogadorParaVenda, setJogadorParaVenda] = useState('');
   const [moedaInjecao, setMoedaInjecao] = useState<'SALDO' | 'PONTOS'>('SALDO');
   const [valorTransacao, setValorTransacao] = useState('');
   const [jogadorAlvo, setJogadorAlvo] = useState('');
   const [isProcessing, setIsProcessing] = useState(false);
   const [propParaVenda, setPropParaVenda] = useState('');
-  const [compradorProp, setCompradorProp] = useState('');
   const [taxaSelic, setTaxaSelic] = useState('');
   const [leilaoProp, setLeilaoProp] = useState('');
   const [leilaoLanceInicial, setLeilaoLanceInicial] = useState('');
@@ -268,21 +268,38 @@ export default function PainelBanco() {
 
   const venderPropriedadeBanco = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!propParaVenda || !compradorProp) return;
+    
+    // Adicionamos Toasts de erro para nunca mais termos falhas silenciosas!
+    if (!jogadorParaVenda) return toast.error("Selecione um comprador.");
+    if (!propParaVenda) return toast.error("Selecione uma propriedade.");
+    
     const propInfo = propDataTyped[propParaVenda];
-    const dadosComprador = jogadores.find(j => j.id === compradorProp);
-    if (!propInfo || !dadosComprador) return;
+    if (!propInfo) return toast.error("Erro: Propriedade não encontrada.");
 
+    const precoAtualizado = calcularValorInflacionado(propInfo.preco, salaDados?.inflacaoAcumulada);
+
+    if (!window.confirm(`Confirmar venda de ${propInfo.nome} por R$ ${formatBRL(precoAtualizado)}?`)) return;
+    
     setIsProcessing(true);
     try {
       const batch = writeBatch(db);
-      const jogRef = doc(db, 'partidas', salaId!, 'jogadores', compradorProp);
-      batch.update(jogRef, { inventario: arrayUnion(propParaVenda), saldo: increment(-propInfo.preco) });
+      batch.update(doc(db, 'partidas', salaId!, 'jogadores', jogadorParaVenda), {
+        inventario: arrayUnion(propParaVenda),
+        saldo: increment(-precoAtualizado)
+      });
       await batch.commit();
-      await registrarLog(`Escritura de ${propInfo.nome} para ${dadosComprador.nome}`, propInfo.preco, [compradorProp]);
-      toast.success("Escritura emitida com sucesso!");
-      setPropParaVenda(''); setCompradorProp('');
-    } catch (error) { toast.error("Erro na escritura."); } finally { setIsProcessing(false); }
+      await registrarLog(`Venda Pública: ${propInfo.nome} p/ ${jogadores.find(j => j.id === jogadorParaVenda)?.nome}`, precoAtualizado, [jogadorParaVenda]);
+      
+      toast.success("Venda efetuada com sucesso!"); 
+      
+      // Limpa os campos
+      setJogadorParaVenda(''); 
+      setPropParaVenda('');
+    } catch (error) { 
+      toast.error("Falha ao tentar transferir a propriedade."); 
+    } finally { 
+      setIsProcessing(false); 
+    }
   };
 
   const confiscarPropriedadeEstado = async (e: React.FormEvent) => {
@@ -395,7 +412,8 @@ export default function PainelBanco() {
 
       // 2. ATUALIZAÇÃO DA INFLAÇÃO ACUMULADA (Lógica Nova)
       const novoIndice = (salaDados?.inflacaoAcumulada || 1.0) * (1 + (taxa / 100));
-      batch.update(doc(db, 'partidas', salaId!, 'config', 'geral'), {
+      
+      batch.update(doc(db, 'partidas', salaId!), {
         inflacaoAcumulada: novoIndice
       });
 
@@ -712,7 +730,7 @@ export default function PainelBanco() {
               
               <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
                 
-                {/* 1. Injeção Direta */}
+                {/* 1. Injeção Direta (Moeda) */}
                 <section className="bg-slate-900 p-6 rounded-3xl shadow-lg border border-slate-800">
                   <h2 className="text-xs font-bold text-slate-400 uppercase tracking-widest mb-4">Injeção Direta (Moeda)</h2>
                   <form className="space-y-2">
@@ -726,10 +744,9 @@ export default function PainelBanco() {
                       <option value="SALDO">Dinheiro (R$)</option>
                       <option value="PONTOS">Pontos de Expansão (✨)</option>
                     </select>
-                    {/* ADICIONADO: Botões de ação */}
                     <div className="grid grid-cols-2 gap-2 pt-2">
-                      <button onClick={(e) => executarTransacao('DEBITAR', e)} className="bg-red-950/40 text-red-500 py-3 rounded-xl text-[10px] font-bold uppercase">Confiscar</button>
-                      <button onClick={(e) => executarTransacao('CREDITAR', e)} className="bg-emerald-600 text-white py-3 rounded-xl text-[10px] font-bold uppercase">Injetar</button>
+                      <button onClick={(e) => executarTransacao('DEBITAR', e)} className="bg-red-950/40 text-red-500 py-3 rounded-xl text-[10px] font-bold uppercase hover:bg-red-900/60 transition-colors">Confiscar</button>
+                      <button onClick={(e) => executarTransacao('CREDITAR', e)} className="bg-emerald-600 text-white py-3 rounded-xl text-[10px] font-bold uppercase hover:bg-emerald-500 transition-colors">Injetar</button>
                     </div>
                   </form>
                 </section>
@@ -856,24 +873,49 @@ export default function PainelBanco() {
           {abaInterna === 'CARTORIO' && (
             <div className="space-y-4">
               
+              {/* 3. Propriedades Retidas no Estado */}
               {jogadores.flatMap(j => (j.licitacoes || []).map(propKey => ({ propKey, jogador: j }))).length > 0 && (
-                 <section className="bg-amber-950/20 p-6 rounded-3xl border border-amber-900/50 shadow-lg">
-                    <h2 className="text-xs font-bold text-amber-500 uppercase tracking-widest mb-4 flex gap-2"><span>📜</span> Propriedades Retidas no Estado</h2>
-                    <div className="space-y-3">
-                       {jogadores.flatMap(j => (j.licitacoes || []).map(propKey => ({ propKey, jogador: j }))).map((item, i) => {
-                           const propInfo = propDataTyped[item.propKey];
-                           return (
-                              <div key={i} className="bg-slate-950 p-4 rounded-xl border border-amber-900/30 flex justify-between items-center">
-                                 <div>
-                                    <p className="text-[10px] text-slate-400 uppercase">Titular Oculto: <span className="text-white font-bold">{item.jogador.nome}</span></p>
-                                    <p className="font-black text-amber-400">{propInfo.nome}</p>
-                                 </div>
-                                 <p className="font-mono text-emerald-400 font-bold text-xs">R$ {formatBRL(propInfo.preco)}</p>
-                              </div>
-                           )
-                       })}
-                    </div>
-                 </section>
+                <section className="bg-amber-950/20 p-6 rounded-3xl border border-amber-900/50 shadow-lg">
+                  <h2 className="text-xs font-bold text-amber-500 uppercase tracking-widest mb-4 flex gap-2"><span>📜</span> Propriedades em Licitação</h2>
+                  <div className="space-y-3">
+                    {jogadores.flatMap(j => (j.licitacoes || []).map(propKey => ({ propKey, jogador: j }))).map((item, i) => {
+                      const propInfo = propDataTyped[item.propKey];
+                      // CÁLCULO DE VALOR INFLACIONADO
+                      const precoInflacionado = calcularValorInflacionado(propInfo.preco, salaDados?.inflacaoAcumulada);
+
+                      return (
+                        <div key={i} className="bg-slate-950 p-4 rounded-xl border border-amber-900/30 flex justify-between items-center">
+                          <div>
+                            <p className="text-[10px] text-slate-400 uppercase">Titular: <span className="text-white font-bold">{item.jogador.nome}</span></p>
+                            <h3 className="font-black text-amber-400">{propInfo.nome}</h3>
+                            {/* Exibe o valor atualizado pela inflação */}
+                            <p className="text-[10px] font-mono text-emerald-500/70 uppercase">Valor Atual: R$ {formatBRL(precoInflacionado)}</p>
+                          </div>
+                          
+                          <div className="flex flex-col gap-2 items-end">
+                            <p className="font-mono text-emerald-400 font-black text-sm">R$ {formatBRL(precoInflacionado)}</p>
+                            
+                            <button 
+                              onClick={async () => {
+                                if(!window.confirm(`Devolver ${propInfo.nome} para ${item.jogador.nome}?`)) return;
+                                const batch = writeBatch(db);
+                                batch.update(doc(db, 'partidas', salaId!, 'jogadores', item.jogador.id), {
+                                  licitacoes: arrayRemove(item.propKey),
+                                  inventario: arrayUnion(item.propKey)
+                                });
+                                await batch.commit();
+                                toast.success("Propriedade devolvida ao titular!");
+                              }}
+                              className="bg-amber-600/20 hover:bg-amber-600/40 text-amber-500 text-[9px] font-black uppercase px-3 py-1.5 rounded-lg border border-amber-600/30 transition-all"
+                            >
+                              ↩️ Encerrar Licitação
+                            </button>
+                          </div>
+                        </div>
+                      )
+                    })}
+                  </div>
+                </section>
               )}
 
               {aquisicoesHostis.length > 0 && (
@@ -918,7 +960,7 @@ export default function PainelBanco() {
                     <div className="space-y-2 sm:col-span-3">
                       <select value={leilaoProp} onChange={e => setLeilaoProp(e.target.value)} required className="w-full p-4 bg-slate-950 text-white border border-slate-800 rounded-xl font-bold text-sm outline-none">
                         <option value="">Selecionar Ativo...</option>
-                        {Object.entries(propriedadesData).map(([key, prop]: [string, any]) => {
+                        {Object.entries(propDataTyped).map(([key, prop]: [string, any]) => {
                             const jaTemDono = jogadores.some(j => (j.inventario||[]).includes(key) || (j.licitacoes||[]).includes(key));
                             return !jaTemDono && <option key={key} value={key}>{prop.nome}</option>;
                         })}
@@ -940,21 +982,32 @@ export default function PainelBanco() {
                 )}
               </section>
               
-              <section className="bg-slate-900 p-6 rounded-3xl border border-slate-800 mt-4">
-                <h2 className="text-xs font-bold text-slate-400 uppercase tracking-widest mb-5">Emissão Direta (Venda sem Leilão)</h2>
-                <form onSubmit={venderPropriedadeBanco} className="grid grid-cols-1 sm:grid-cols-2 gap-4 items-end">
-                  <div className="space-y-2">
-                    <label className="text-[10px] font-bold text-slate-500 uppercase px-1">Propriedade</label>
-                    <select value={propParaVenda} onChange={e => setPropParaVenda(e.target.value)} required className="w-full p-4 bg-slate-950 text-white border border-slate-800 rounded-xl font-bold text-sm outline-none">
-                      <option value="">Selecionar Ativo...</option>
-                      {Object.entries(propriedadesData).sort((a: any, b: any) => a[1].nome.localeCompare(b[1].nome)).map(([key, prop]: [string, any]) => {
-                          const jaTemDono = jogadores.some(j => (j.inventario||[]).includes(key));
-                          return !jaTemDono && <option key={key} value={key}>{prop.nome} (R$ {formatBRL(prop.preco)})</option>;
-                      })}
-                    </select>
+              <section className="bg-slate-900 p-6 rounded-3xl border border-slate-800 shadow-lg mt-4">
+                <h2 className="text-xs font-bold text-slate-400 uppercase tracking-widest mb-4">Emissão Direta (Venda)</h2>
+                <form onSubmit={venderPropriedadeBanco} className="space-y-3">
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                    <div>
+                      <label className="text-[10px] font-bold text-slate-500 uppercase px-1">Comprador</label>
+                      <select value={jogadorParaVenda} onChange={e => setJogadorParaVenda(e.target.value)} required className="w-full p-4 bg-slate-950 text-white border border-slate-800 rounded-xl font-bold text-sm outline-none">
+                        <option value="">Selecionar...</option>
+                        {jogadores.map(j => <option key={j.id} value={j.id}>{j.nome}</option>)}
+                      </select>
+                    </div>
+                    <div>
+                      <label className="text-[10px] font-bold text-slate-500 uppercase px-1">Propriedade Livre</label>
+                      <select value={propParaVenda} onChange={e => setPropParaVenda(e.target.value)} required className="w-full p-4 bg-slate-950 text-white border border-slate-800 rounded-xl font-bold text-sm outline-none">
+                        <option value="">Selecionar Ativo...</option>
+                        {Object.entries(propDataTyped)
+                          .filter(([key]) => !jogadores.some(j => (j.inventario||[]).includes(key) || (j.licitacoes||[]).includes(key)))
+                          .map(([key, prop]) => {
+                             const precoAtual = calcularValorInflacionado(prop.preco, salaDados?.inflacaoAcumulada);
+                             return <option key={key} value={key}>{prop.nome} (Atual: R$ {formatBRL(precoAtual)})</option>;
+                          })
+                        }
+                      </select>
+                    </div>
                   </div>
-                  <div className="space-y-2"><label className="text-[10px] font-bold text-slate-500 uppercase px-1">Comprador</label><select value={compradorProp} onChange={e => setCompradorProp(e.target.value)} required className="w-full p-4 bg-slate-950 text-white border border-slate-800 rounded-xl font-bold text-sm outline-none"><option value="">Vender para...</option>{jogadores.map(j => <option key={j.id} value={j.id}>{j.nome}</option>)}</select></div>
-                  <button type="submit" disabled={isProcessing} className="sm:col-span-2 w-full bg-slate-800 hover:bg-slate-700 text-emerald-400 py-3 rounded-xl font-black text-[10px] uppercase tracking-widest transition-all">Emitir Escritura</button>
+                  <button type="submit" disabled={isProcessing} className="w-full bg-emerald-600 hover:bg-emerald-500 text-white py-4 rounded-xl font-black text-[10px] uppercase tracking-widest shadow-lg transition-all mt-2">Transferir Propriedade e Debitar</button>
                 </form>
               </section>
 

@@ -19,6 +19,7 @@ export default function PainelJogador() {
 
   const [abaPrincipal, setAbaPrincipal] = useState<'CARTEIRA' | 'MEUS_ATIVOS' | 'FINANCAS'>('CARTEIRA');
   const [propriedadeSelecionadaKey, setPropriedadeSelecionadaKey] = useState<string | null>(null);
+  const propriedadeSelecionadaData = propriedadeSelecionadaKey ? propDataTyped[propriedadeSelecionadaKey] : null;
   
   const [valorPix, setValorPix] = useState('');
   const [destinatarioId, setDestinatarioId] = useState('');
@@ -656,24 +657,21 @@ export default function PainelJogador() {
               <button onClick={logout} className="p-2 bg-slate-950 hover:bg-slate-800 border border-slate-800 rounded-xl text-xs">🔒 Sair</button>
             </div>
           </div>
-
-          {/* Badge de Inflação no Cabeçalho */}
-          {salaDados?.inflacaoAcumulada !== undefined && (
-            <div className={`mt-2 inline-flex items-center gap-1.5 px-3 py-1 rounded-full border text-[9px] font-black uppercase tracking-widest ${
-              salaDados.inflacaoAcumulada >= 1 
-                ? 'bg-rose-950/30 text-rose-500 border-rose-900/30' 
-                : 'bg-emerald-950/30 text-emerald-500 border-emerald-900/30'
-            }`}>
-              <span>{salaDados.inflacaoAcumulada >= 1 ? '📈' : '📉'}</span>
-              <span>
-                {salaDados.inflacaoAcumulada >= 1 ? 'Inflação' : 'Deflação'}: 
-                {((salaDados.inflacaoAcumulada - 1) * 100).toFixed(1)}%
-              </span>
-            </div>
-          )}
           
           <div className="mb-4">
             <h2 className="text-3xl sm:text-4xl font-black font-mono tracking-tighter text-emerald-400 truncate"><span className="text-sm opacity-50 mr-1">R$</span>{formatBRL(jogador.saldo)}</h2>
+            {/* Badge de Inflação no Cabeçalho */}
+            <div className={`mt-2 inline-flex items-center gap-1.5 px-3 py-1 rounded-full border text-[9px] font-black uppercase tracking-widest ${
+              (salaDados?.inflacaoAcumulada || 1) >= 1 
+                ? 'bg-rose-950/30 text-rose-500 border-rose-900/30' 
+                : 'bg-emerald-950/30 text-emerald-500 border-emerald-900/30'
+            }`}>
+              <span>{(salaDados?.inflacaoAcumulada || 1) >= 1 ? '📈' : '📉'}</span>
+              <span>
+                {(salaDados?.inflacaoAcumulada || 1) >= 1 ? 'Inflação' : 'Deflação'}: 
+                {(((salaDados?.inflacaoAcumulada || 1) - 1) * 100).toFixed(1)}%
+              </span>
+            </div>
           </div>
 
           <div className="grid grid-cols-3 gap-2 border-t border-slate-800 pt-4">
@@ -950,7 +948,7 @@ export default function PainelJogador() {
           )}
         </div>
         
-{/* MODAL DA ESCRITURA UNIVERSAL */}
+        {/* MODAL DA ESCRITURA UNIVERSAL */}
         {propSelecionada && propriedadeSelecionadaKey && (
            <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/90 backdrop-blur-sm" onClick={() => setPropriedadeSelecionadaKey(null)}>
               <div className="bg-slate-900 border-2 border-slate-700 rounded-3xl w-full max-w-sm overflow-hidden shadow-2xl flex flex-col max-h-[90vh] animate-in zoom-in-95" onClick={e => e.stopPropagation()}>
@@ -962,7 +960,7 @@ export default function PainelJogador() {
                  
                  <div className="bg-slate-900 p-4 flex justify-between items-center border-b border-slate-800 px-8 shrink-0">
                     <span className="text-[10px] font-bold text-slate-500 uppercase">Valor de Mercado</span>
-                    <span className="text-2xl font-mono font-black text-emerald-400">R$ {formatBRL(propSelecionada!.preco)}</span>
+                    <span className="text-2xl font-mono font-black text-emerald-400">R$ {formatBRL(calcularValorInflacionado(propriedadeSelecionadaData?.preco, salaDados?.inflacaoAcumulada))}</span>
                  </div>
                  
                  <div className="overflow-y-auto scrollbar-hide p-6 space-y-4">
