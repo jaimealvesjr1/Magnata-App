@@ -166,6 +166,11 @@ export default function PainelBanco() {
         if (sol.tipo === 'LUCRO_LICITACAO') batch.update(jogRef, { saldo: increment(sol.valor) });
         if (sol.tipo === 'AUXILIO') { batch.update(jogRef, { saldo: increment(sol.valor) }); batch.update(salaRef, { aliquotaIndex: novoIndexRoleta }); }
         if (sol.tipo === 'IR' || sol.tipo === 'FIANCA') { batch.update(jogRef, { saldo: increment(-sol.valor) }); batch.update(salaRef, { aliquotaIndex: novoIndexRoleta }); }
+        if (sol.tipo === 'FIANCA') {
+          batch.update(doc(db, 'partidas', salaId!, 'jogadores', sol.jogadorId), {
+              preso: false // <--- Liberta o jogador
+          });
+        }
       }
       batch.delete(solRef);
       await batch.commit();
@@ -873,42 +878,53 @@ export default function PainelBanco() {
           {abaInterna === 'CARTORIO' && (
             <div className="space-y-4">
               
-              {/* 3. Propriedades Retidas no Estado */}
+              {/* 3. Propriedades Retidas no Estado (Com Rendimento na Direita) */}
               {jogadores.flatMap(j => (j.licitacoes || []).map(propKey => ({ propKey, jogador: j }))).length > 0 && (
                 <section className="bg-amber-950/20 p-6 rounded-3xl border border-amber-900/50 shadow-lg">
                   <h2 className="text-xs font-bold text-amber-500 uppercase tracking-widest mb-4 flex gap-2"><span>📜</span> Propriedades em Licitação</h2>
                   <div className="space-y-3">
                     {jogadores.flatMap(j => (j.licitacoes || []).map(propKey => ({ propKey, jogador: j }))).map((item, i) => {
                       const propInfo = propDataTyped[item.propKey];
-                      // CÁLCULO DE VALOR INFLACIONADO
+                      
+                      // CÁLCULOS (Valor e Rendimento com inflação)
                       const precoInflacionado = calcularValorInflacionado(propInfo.preco, salaDados?.inflacaoAcumulada);
+                      const rendimentoBase = propInfo.producao || propInfo.aluguel_base || propInfo.aluguel || 0;
+                      const rendimentoInflacionado = calcularValorInflacionado(rendimentoBase, salaDados?.inflacaoAcumulada);
 
                       return (
-                        <div key={i} className="bg-slate-950 p-4 rounded-xl border border-amber-900/30 flex justify-between items-center">
+                        <div key={i} className="bg-slate-950 p-4 rounded-xl border border-amber-900/30 flex justify-between items-center group">
+                          
+                          {/* ESQUERDA: Titular, Nome e Valor da Propriedade */}
                           <div>
                             <p className="text-[10px] text-slate-400 uppercase">Titular: <span className="text-white font-bold">{item.jogador.nome}</span></p>
                             <h3 className="font-black text-amber-400">{propInfo.nome}</h3>
-                            {/* Exibe o valor atualizado pela inflação */}
-                            <p className="text-[10px] font-mono text-emerald-500/70 uppercase">Valor Atual: R$ {formatBRL(precoInflacionado)}</p>
+                            <p className="text-[10px] font-mono text-slate-500 uppercase mt-1">Valor: R$ {formatBRL(precoInflacionado)}</p>
                           </div>
                           
-                          <div className="flex flex-col gap-2 items-end">
-                            <p className="font-mono text-emerald-400 font-black text-sm">R$ {formatBRL(precoInflacionado)}</p>
+                          {/* DIREITA: Rendimento e Botão de Devolver */}
+                          <div className="flex items-center gap-4">
+                            <div className="text-right">
+                              <p className="text-[8px] text-amber-500/70 uppercase font-bold tracking-widest mb-0.5">Rende</p>
+                              <p className="font-mono text-emerald-400 font-black text-xs">+ R$ {formatBRL(rendimentoInflacionado)}</p>
+                            </div>
                             
+                            {/* Botão de X para cancelar/devolver */}
                             <button 
                               onClick={async () => {
-                                if(!window.confirm(`Devolver ${propInfo.nome} para ${item.jogador.nome}?`)) return;
+                                if(!window.confirm(`Devolver ${propInfo.nome} ao inventário de ${item.jogador.nome}?`)) return;
                                 const batch = writeBatch(db);
                                 batch.update(doc(db, 'partidas', salaId!, 'jogadores', item.jogador.id), {
                                   licitacoes: arrayRemove(item.propKey),
                                   inventario: arrayUnion(item.propKey)
                                 });
                                 await batch.commit();
-                                toast.success("Propriedade devolvida ao titular!");
+                                await registrarLog(`O Estado devolveu a propriedade ${propInfo.nome} para ${item.jogador.nome}`, 0, [item.jogador.id]);
+                                toast.success("Devolvido ao titular!");
                               }}
-                              className="bg-amber-600/20 hover:bg-amber-600/40 text-amber-500 text-[9px] font-black uppercase px-3 py-1.5 rounded-lg border border-amber-600/30 transition-all"
+                              title="Encerrar Licitação e Devolver"
+                              className="w-8 h-8 flex items-center justify-center bg-slate-900 hover:bg-rose-950 text-slate-500 hover:text-rose-500 rounded-lg border border-slate-800 hover:border-rose-900/50 transition-all font-black text-sm"
                             >
-                              ↩️ Encerrar Licitação
+                              ✕
                             </button>
                           </div>
                         </div>

@@ -52,25 +52,20 @@ export default function PainelJogador() {
     return (nivelAtual + 1) === limite;
   };
 
-  // 2. Retorna o texto do custo (ex: "R$ 45K") considerando se é a última obra ou não
-  const getCustoMelhoriaVisual = (prop: Propriedade, nivelAtual: number) => {
+  // Calcula o custo da obra, converte o K/M e já aplica a inflação da sala
+  const getCustoMelhoria = (prop: Propriedade, nivelAtual: number) => {
     const melhoriaStr = prop.melhoria;
-    if (!melhoriaStr) return '-';
-    const partes = melhoriaStr.split('/');
+    if (!melhoriaStr) return calcularValorInflacionado(prop.preco * 0.5, salaDados?.inflacaoAcumulada);
     
-    if (partes.length > 1 && ehUltimaExpansao(prop, nivelAtual)) {
-      return partes[1].trim();
-    }
-    return partes[0].trim();
-  };
-
-  // 3. Converte o texto "R$ 45K" em número para o débito no saldo
-  const getCustoMelhoriaNumerico = (prop: Propriedade, nivelAtual: number) => {
-    const stringAlvo = getCustoMelhoriaVisual(prop, nivelAtual);
-    let valorNum = parseInt(stringAlvo.replace(/\D/g, ''));
-    if (stringAlvo.toUpperCase().includes('K')) valorNum *= 1000;
-    if (stringAlvo.toUpperCase().includes('M')) valorNum *= 1000000;
-    return valorNum || (prop.preco * 0.5);
+    const partes = melhoriaStr.split('/');
+    const alvoStr = (partes.length > 1 && ehUltimaExpansao(prop, nivelAtual)) ? partes[1].trim() : partes[0].trim();
+    
+    let valorBaseNum = parseInt(alvoStr.replace(/\D/g, ''));
+    if (alvoStr.toUpperCase().includes('K')) valorBaseNum *= 1000;
+    if (alvoStr.toUpperCase().includes('M')) valorBaseNum *= 1000000;
+    
+    const custoOriginal = valorBaseNum || (prop.preco * 0.5);
+    return calcularValorInflacionado(custoOriginal, salaDados?.inflacaoAcumulada);
   };
 
   // 4. Calcula o lucro atual para mostrar no modal
@@ -228,19 +223,24 @@ export default function PainelJogador() {
   const solicitarLucroLicitacao = async () => {
     if (!jogador || !jogador.licitacoes || jogador.licitacoes.length === 0) return toast.error("Sem propriedades em licitação.");
     
-    let lucroLicitacao = 0;
+    let lucroBaseTotal = 0;
     jogador.licitacoes.forEach((propKey: string) => {
        const prop = propDataTyped[propKey];
-       if (prop) lucroLicitacao += (prop.producao || prop.aluguel_base || prop.aluguel || 0);
+       if (prop) lucroBaseTotal += (prop.producao || prop.aluguel_base || prop.aluguel || 0);
     });
 
-    if (lucroLicitacao <= 0) return;
+    if (lucroBaseTotal <= 0) return;
+
+    const valorFinal = calcularValorInflacionado(lucroBaseTotal, salaDados?.inflacaoAcumulada);
+
+    if (!window.confirm(`Rendimento Atualizado (Com Inflação): R$ ${formatBRL(valorFinal)}\n\nConfirmar solicitação ao Estado?`)) return;
+
     setIsRequesting(true);
     try {
       await addDoc(collection(db, 'partidas', salaId!, 'solicitacoes_estado'), {
-        jogadorId, jogadorNome: jogador.nome, tipo: 'LUCRO_LICITACAO', valor: lucroLicitacao, status: 'PENDENTE', criadaEm: new Date().toISOString()
+        jogadorId, jogadorNome: jogador.nome, tipo: 'LUCRO_LICITACAO', valor: valorFinal, status: 'PENDENTE', criadaEm: new Date().toISOString()
       });
-      toast.success(`Rendimento passivo (R$ ${formatBRL(lucroLicitacao)}) solicitado!`);
+      toast.success(`Rendimento solicitado com sucesso!`);
     } catch (e) { toast.error("Erro."); } finally { setIsRequesting(false); }
   };
 
@@ -348,7 +348,7 @@ export default function PainelJogador() {
 
     if (!custoPontos) return toast.error("Ativo já está no potencial máximo!");
 
-    const custoDinheiro = getCustoMelhoriaNumerico(propInfo, nivelAtual);
+    const custoDinheiro = getCustoMelhoria(propInfo, nivelAtual);
 
     if ((jogador.pontosExpansao || 0) < custoPontos) return toast.error(`Faltam ${custoPontos - (jogador.pontosExpansao || 0)} Pontos de Expansão.`);
     if (jogador.saldo < custoDinheiro) return toast.error("Saldo em conta insuficiente para a obra.");
@@ -416,8 +416,11 @@ export default function PainelJogador() {
 
   const resgatarTesouroAntecipado = async (t: any) => {
       const investido = Number(t.valorInvestido);
-      const valorResgate = Math.floor(investido * 0.8);
-      if (!window.confirm(`ATENÇÃO: Resgatar o título "${t.nome}" antes do prazo anula juros futuros e aplica um deságio de 20%.\n\nVocê receberá R$ ${formatBRL(valorResgate)} dos R$ ${formatBRL(investido)} que investiu.\n\nDeseja quebrar o contrato?`)) return;
+      
+      const desagioAtual = ROLETA_ALIQUOTAS[salaDados?.aliquotaIndex || 0];
+      const valorResgate = Math.floor(investido * (1 - desagioAtual / 100));
+
+      if (!window.confirm(`ATENÇÃO: Resgatar o título "${t.nome}" antes do prazo anula juros futuros e aplica a taxa atual da roleta como multa (${desagioAtual}%).\n\nVocê receberá R$ ${formatBRL(valorResgate)} dos R$ ${formatBRL(investido)} originais.\n\nDeseja quebrar o contrato?`)) return;
 
       setIsRequesting(true);
       try {
@@ -425,31 +428,64 @@ export default function PainelJogador() {
           batch.update(doc(db, 'partidas', salaId!, 'jogadores', jogadorId!), { saldo: increment(valorResgate) });
           batch.update(doc(db, 'partidas', salaId!, 'tesouro', t.id), { resgatado: true, turnosRestantes: 0 });
           await batch.commit();
-          await addDoc(collection(db, 'partidas', salaId!, 'transacoes'), { descricao: `Quebra de Contrato: ${t.nome}`, valor: valorResgate, envolvidos: [jogadorId], criadaEm: new Date().toISOString() });
-          toast.success("Resgate antecipado concluído com deságio.");
+          await addDoc(collection(db, 'partidas', salaId!, 'transacoes'), { descricao: `Quebra de Contrato: ${t.nome} (-${desagioAtual}%)`, valor: valorResgate, envolvidos: [jogadorId], criadaEm: new Date().toISOString() });
+          toast.success(`Resgate concluído (Multa de ${desagioAtual}% aplicada).`);
       } catch (e) { toast.error("Erro ao resgatar."); } finally { setIsRequesting(false); }
   };
 
   const iniciarAquisicaoHostil = async (propKey: string, donoId: string) => {
     if (!jogador) return;
+    if (jogador.preso) return toast.error("Você está preso! Pague a fiança primeiro.");
+
     const propInfo = propDataTyped[propKey];
-    const valorAtaque = propInfo.preco * 3;
-    if (jogador.saldo < valorAtaque) return toast.error(`Você precisa de R$ ${valorAtaque.toLocaleString('pt-BR')} para a oferta hostil.`);
-    if (!window.confirm(`Bloquear R$ ${valorAtaque.toLocaleString('pt-BR')} para tentar tomar a força o controle da propriedade? O defensor terá 60s para bloquear.`)) return;
+    // Pega o número de tentativas anteriores para essa propriedade específica
+    const tentativas = jogador.tentativasAquisicao?.[propKey] || 0;
+
+    // 1. Verificação de Banimento Permanente
+    if (tentativas >= 3) {
+      return toast.error("Você foi banido permanentemente das negociações desta propriedade.");
+    }
+
+    // 2. Verificação de Tempo de Espera (Cooldown)
+    const bloqueioAte = jogador.bloqueiosAquisicao?.[propKey];
+    if (bloqueioAte && new Date() < new Date(bloqueioAte)) {
+      const diff = Math.ceil((new Date(bloqueioAte).getTime() - Date.now()) / 60000);
+      return toast.error(`Aguarde ${diff} min para tentar novamente esta propriedade.`);
+    }
+
+    // 3. Cálculo Progressivo (3x -> 4x -> 5x)
+    const multiplicador = 3 + tentativas;
+    const precoReal = calcularValorInflacionado(propInfo.preco, salaDados?.inflacaoAcumulada);
+    const valorAtaque = precoReal * multiplicador;
+    
+    // Multa de Defesa baseada na roleta (Volátil)
+    const taxaRoleta = ROLETA_ALIQUOTAS[salaDados?.aliquotaIndex || 0];
+    const taxaDefesa = Math.floor(precoReal * (taxaRoleta / 100));
+
+    if (jogador.saldo < valorAtaque) return toast.error(`Saldo insuficiente (R$ ${formatBRL(valorAtaque)}).`);
+
+    if (!window.confirm(`TENTATIVA #${tentativas + 1}: Ofertar R$ ${formatBRL(valorAtaque)} (${multiplicador}x)?\nSua identidade será oculta.`)) return;
 
     setIsRequesting(true);
     try {
       const batch = writeBatch(db);
       batch.update(doc(db, 'partidas', salaId!, 'jogadores', jogadorId!), { saldo: increment(-valorAtaque) });
+      
       const aqRef = doc(collection(db, 'partidas', salaId!, 'aquisicoes'));
       batch.set(aqRef, {
-        propriedadeKey: propKey, atacanteId: jogadorId, atacanteNome: jogador.nome,
-        defensorId: donoId, defensorNome: outrosJogadores.find(j=>j.id===donoId)?.nome,
-        valorBloqueado: valorAtaque, taxaDefesa: propInfo.preco * 0.2,
-        status: 'PENDENTE', encerraEm: new Date(Date.now() + 60000).toISOString()
+        propriedadeKey: propKey, 
+        atacanteId: jogadorId, 
+        atacanteNome: "Investidor Anônimo",
+        defensorId: donoId, 
+        defensorNome: outrosJogadores.find(j=>j.id===donoId)?.nome,
+        valorBloqueado: valorAtaque, 
+        taxaDefesa: taxaDefesa, 
+        tentativaNumero: tentativas + 1,
+        status: 'PENDENTE', 
+        encerraEm: new Date(Date.now() + 60000).toISOString()
       });
       await batch.commit();
-      toast.success("Oferta Hostil lançada no mercado!");
+      toast.success("Ataque Anônimo lançado!");
       setPropriedadeSelecionadaKey(null);
     } catch (e) { toast.error("Erro."); } finally { setIsRequesting(false); }
   };
@@ -461,12 +497,37 @@ export default function PainelJogador() {
     setIsRequesting(true);
     try {
       const batch = writeBatch(db);
+      // 1. Cobra a multa (volátil) do defensor
       batch.update(doc(db, 'partidas', salaId!, 'jogadores', jogadorId!), { saldo: increment(-aquisicaoAlvo.taxaDefesa) });
-      const reembolsoAtacante = Math.floor(aquisicaoAlvo.valorBloqueado * 0.9);
-      batch.update(doc(db, 'partidas', salaId!, 'jogadores', aquisicaoAlvo.atacanteId), { saldo: increment(reembolsoAtacante) });
+      
+      // 2. Devolve o dinheiro do ataque para o atacante
+      batch.update(doc(db, 'partidas', salaId!, 'jogadores', aquisicaoAlvo.atacanteId), { saldo: increment(aquisicaoAlvo.valorBloqueado) });
+
+      // 3. Aplica Punidores ao Atacante (Tempo de espera ou Prisão)
+      const n = aquisicaoAlvo.tentativaNumero;
+      let tempoMinutos = 0;
+      let vaiPreso = false;
+
+      if (n === 1) tempoMinutos = 5;
+      else if (n === 2) tempoMinutos = 10;
+      else if (n === 3) vaiPreso = true;
+
+      const atacanteRef = doc(db, 'partidas', salaId!, 'jogadores', aquisicaoAlvo.atacanteId);
+      const dataUpdate: any = {
+        [`tentativasAquisicao.${aquisicaoAlvo.propriedadeKey}`]: increment(1)
+      };
+
+      if (vaiPreso) {
+        dataUpdate.preso = true;
+      } else {
+        dataUpdate[`bloqueiosAquisicao.${aquisicaoAlvo.propriedadeKey}`] = new Date(Date.now() + tempoMinutos * 60000).toISOString();
+      }
+
+      batch.update(atacanteRef, dataUpdate);
       batch.update(doc(db, 'partidas', salaId!, 'aquisicoes', aquisicaoAlvo.id), { status: 'DEFENDIDA' });
+
       await batch.commit();
-      toast.success("Defesa de Capital acionada! Empresa segura.");
+      toast.success(vaiPreso ? "O Atacante foi identificado e preso!" : "Defesa concluída! O Atacante está bloqueado.");
     } catch (e) { toast.error("Erro na defesa."); } finally { setIsRequesting(false); }
   };
 
@@ -647,6 +708,11 @@ export default function PainelJogador() {
         {/* HEADER PATRIMONIAL */}
         <header className={`relative text-white p-6 rounded-[2.5rem] shadow-2xl overflow-hidden border border-slate-700 bg-slate-900 ${leilao ? 'opacity-50 pointer-events-none' : ''}`}>
           <div className="absolute top-0 inset-x-0 h-1" style={{ backgroundColor: jogador.cor }}></div>
+          {jogador.preso && (
+            <div className="bg-red-600 text-white p-4 rounded-2xl text-center font-black uppercase text-xs mb-4 animate-pulse">
+              🚨 VOCÊ ESTÁ PRESO! Ações bloqueadas. Pague a fiança.
+            </div>
+          )}
           <div className="flex justify-between items-start mb-6">
             <div className="flex items-center gap-3">
               <div className="w-10 h-10 rounded-xl flex items-center justify-center font-black text-lg border border-slate-700 bg-slate-950" style={{ color: jogador.cor }}>{jogador.nome[0].toUpperCase()}</div>
@@ -823,7 +889,9 @@ export default function PainelJogador() {
                                             {isVencido ? (
                                                 <p className="text-[9px] text-emerald-400 font-bold uppercase tracking-widest mt-2">Pronto para saque (Peça o Pró-Labore)</p>
                                             ) : (
-                                                <button onClick={() => resgatarTesouroAntecipado(t)} disabled={isRequesting} className="text-[9px] text-red-400 hover:text-red-300 uppercase tracking-widest font-bold underline transition-colors">Resgatar com Deságio (-20%)</button>
+                                                <button onClick={() => resgatarTesouroAntecipado(t)} disabled={isRequesting} className="text-[9px] text-red-400 hover:text-red-300 uppercase tracking-widest font-bold underline transition-colors">
+                                                  Resgatar com Deságio (-{ROLETA_ALIQUOTAS[salaDados?.aliquotaIndex || 0]}%)
+                                                </button>
                                             )}
                                         </div>
                                     </div>
@@ -971,7 +1039,7 @@ export default function PainelJogador() {
                           <div className="grid grid-cols-2 gap-4">
                              <div className="p-3 bg-slate-950 rounded-2xl border border-slate-800 text-center">
                                 <p className="text-[8px] font-bold text-slate-500 uppercase mb-1">Custo de Melhoria</p>
-                                <p className="text-xs font-mono text-white">{getCustoMelhoriaVisual(propSelecionada!, (jogador?.niveisPropriedade?.[propriedadeSelecionadaKey] || 1))}</p>
+                                <p className="text-xs font-mono text-white">R$ {formatBRL(getCustoMelhoria(propSelecionada!, (jogador?.niveisPropriedade?.[propriedadeSelecionadaKey] || 1)))}</p>
                              </div>
                              <div className="p-3 bg-slate-950 rounded-2xl border border-slate-800 text-center">
                                 <p className="text-[8px] font-bold text-emerald-500 uppercase mb-1">
@@ -1002,7 +1070,7 @@ export default function PainelJogador() {
                                 <button disabled={isRequesting} onClick={() => executarExpansao(propriedadeSelecionadaKey)} className="w-full py-3 bg-amber-600 hover:bg-amber-500 text-white font-black text-[10px] uppercase rounded-lg shadow-lg flex flex-col items-center gap-1">
                                   <span>🏗️ Expandir Nível</span>
                                   <span className="text-[8px] opacity-80 uppercase font-mono">
-                                    Custo: {regrasPontosExpansao[propSelecionada!.tipo]?.[(jogador?.niveisPropriedade?.[propriedadeSelecionadaKey] || 1) + 1] || 0} Pts + {getCustoMelhoriaVisual(propSelecionada!, (jogador?.niveisPropriedade?.[propriedadeSelecionadaKey] || 1))}
+                                    Custo: {regrasPontosExpansao[propSelecionada!.tipo]?.[(jogador?.niveisPropriedade?.[propriedadeSelecionadaKey] || 1) + 1] || 0} Pts + R$ {formatBRL(getCustoMelhoria(propSelecionada!, (jogador?.niveisPropriedade?.[propriedadeSelecionadaKey] || 1)))}
                                   </span>
                                 </button>
                               ) : (
@@ -1046,7 +1114,7 @@ export default function PainelJogador() {
                           <button disabled={isRequesting} onClick={() => iniciarAquisicaoHostil(propriedadeSelecionadaKey, outrosJogadores.find(j => (j.inventario || []).includes(propriedadeSelecionadaKey))?.id!)} className="w-full py-4 bg-rose-950/40 border border-rose-900/50 text-rose-500 hover:bg-rose-900/60 font-black text-xs uppercase rounded-xl transition-all">
                              ⚔️ Lançar Aquisição Hostil
                           </button>
-                          <p className="text-[9px] text-slate-500 text-center mt-2">Custo do Bloqueio: R$ {formatBRL(propSelecionada!.preco * 3)}</p>
+                          <p className="text-[9px] text-slate-500 text-center mt-2">Custo do Bloqueio: R$ {formatBRL(calcularValorInflacionado(propriedadeSelecionadaData?.preco, salaDados?.inflacaoAcumulada) * 3)}</p>
                        </div>
                     )}
 

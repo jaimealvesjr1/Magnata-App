@@ -32,6 +32,9 @@ export interface Jogador {
   declarouVitoria?: boolean;
   pontosExpansao?: number;
   niveisPropriedade?: Record<string, number>;
+  preso?: boolean;
+  tentativasAquisicao?: Record<string, number>;
+  bloqueiosAquisicao?: Record<string, string>;
 }
 
 export interface Partida {
