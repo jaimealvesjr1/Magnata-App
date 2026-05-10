@@ -1,4 +1,3 @@
-// src/pages/PainelBanco.tsx
 import { useState, useRef, useEffect } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import { doc, updateDoc, increment, writeBatch, arrayRemove, arrayUnion, deleteDoc, addDoc, collection, setDoc, deleteField } from 'firebase/firestore';
@@ -377,24 +376,34 @@ export default function PainelBanco() {
 
   const aplicarTaxaSelic = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!taxaSelic || !salaDados?.poupancaTrancada) return toast.error("Fundo precisa estar trancado.");
-    const percentual = Number(taxaSelic);
-    if (percentual < -100 || percentual > 100) return toast.error("Apenas entre -100% e 100%");
-    if (!window.confirm(`Aplicar ${percentual}%?`)) return;
+    const taxa = Number(taxaSelic);
+    if (!taxa) return;
 
     setIsProcessing(true);
     try {
       const batch = writeBatch(db);
+      
+      // 1. Rendimento do Fundo DI dos jogadores (Lógica existente)
       jogadores.forEach(jog => {
-        if ((jog.poupanca || 0) > 0) {
-          const rendimento = Math.floor(jog.poupanca! * (percentual / 100));
-          batch.update(doc(db, 'partidas', salaId!, 'jogadores', jog.id), { poupanca: increment(rendimento) });
+        if (jog.poupanca && jog.poupanca > 0) {
+          const rendimento = Math.floor(jog.poupanca * (taxa / 100));
+          batch.update(doc(db, 'partidas', salaId!, 'jogadores', jog.id), {
+            poupanca: increment(rendimento)
+          });
         }
       });
+
+      // 2. ATUALIZAÇÃO DA INFLAÇÃO ACUMULADA (Lógica Nova)
+      const novoIndice = (salaDados?.inflacaoAcumulada || 1.0) * (1 + (taxa / 100));
+      batch.update(doc(db, 'partidas', salaId!, 'config', 'geral'), {
+        inflacaoAcumulada: novoIndice
+      });
+
       await batch.commit();
-      await registrarLog(`Taxa Selic (${percentual}%) aplicada ao Fundo DI`, 0, ['TODOS']);
-      setTaxaSelic(''); toast.success("Rendimento aplicado.");
-    } catch (error) { toast.error("Erro."); } finally { setIsProcessing(false); }
+      await registrarLog(`SELIC/INFLAÇÃO: Ajuste de ${taxa}% aplicado ao mercado.`, 0, ['TODOS']);
+      toast.success("Economia atualizada!");
+      setTaxaSelic('');
+    } catch (e) { toast.error("Erro ao aplicar taxa."); } finally { setIsProcessing(false); }
   };
 
   // --- LÓGICA DO IMPOSTO SOBRE GRANDES FORTUNAS (IGF) ---
@@ -541,6 +550,27 @@ export default function PainelBanco() {
 
       <div className="flex-1 grid grid-cols-1 md:grid-cols-12 gap-4">
         <aside className="md:col-span-4 flex flex-col gap-4">
+          {/* Roleta de Alíquotas Visual para o Banco */}
+          <div className="flex flex-col bg-slate-900/50 p-4 rounded-3xl border border-slate-800/50 mb-4">
+            <div className="flex justify-between items-center mb-3">
+              <span className="text-[10px] font-black text-indigo-400 uppercase tracking-widest">Roleta de Alíquotas</span>
+              <span className="text-[10px] font-mono font-bold text-white bg-indigo-600 px-2 py-0.5 rounded">
+                ATUAL: {ROLETA_ALIQUOTAS[salaDados?.aliquotaIndex || 0]}%
+              </span>
+            </div>
+            <div className="flex gap-2 overflow-x-auto no-scrollbar pb-1">
+              {ROLETA_ALIQUOTAS.map((aliq, i) => (
+                <div key={i} className={`min-w-11.25 h-10 flex items-center justify-center rounded-xl text-xs font-black transition-all ${
+                  salaDados?.aliquotaIndex === i 
+                    ? 'bg-indigo-600 text-white ring-4 ring-indigo-500/30 scale-105' 
+                    : 'bg-slate-950 text-slate-600 border border-slate-800'
+                }`}>
+                  {aliq}%
+                </div>
+              ))}
+            </div>
+          </div>
+
           <div className="bg-slate-900 p-5 rounded-3xl border border-slate-800 flex-1 flex flex-col">
              <h2 className="text-sm font-bold text-slate-400 uppercase tracking-widest mb-4">🏆 Ranking de Patrimônio</h2>
              <div className="space-y-3 flex-1 overflow-y-auto pr-2 scrollbar-hide max-h-[40vh]">
@@ -709,6 +739,20 @@ export default function PainelBanco() {
                   <div>
                     <h2 className="text-xs font-bold text-blue-400 uppercase tracking-widest flex items-center gap-2 mb-4"><span>🏦</span> Fundo DI</h2>
                     <p className={`inline-block mb-4 px-3 py-1 rounded-lg text-[9px] font-bold uppercase tracking-widest ${salaDados?.poupancaTrancada ? 'bg-red-950/50 text-red-400' : 'bg-blue-950/50 text-blue-400'}`}>{salaDados?.poupancaTrancada ? '🔒 Congelado' : '🔓 Livre'}</p>
+                  </div>
+                  {/* Indicador de Inflação Real-Time */}
+                  <div className="bg-slate-950/50 p-4 rounded-2xl border border-slate-800 mb-4">
+                    <p className="text-[10px] font-bold text-slate-500 uppercase tracking-widest mb-1">Poder de Compra Atual</p>
+                    <div className="flex items-end gap-2">
+                      <span className="text-2xl font-black text-white">
+                        {((salaDados?.inflacaoAcumulada || 1) * 100).toFixed(1)}%
+                      </span>
+                      <span className={`text-[10px] font-bold pb-1 ${
+                        (salaDados?.inflacaoAcumulada || 1) >= 1 ? 'text-rose-500' : 'text-emerald-500'
+                      }`}>
+                        ({(salaDados?.inflacaoAcumulada || 1) >= 1 ? '+' : ''}{(((salaDados?.inflacaoAcumulada || 1) - 1) * 100).toFixed(1)}%)
+                      </span>
+                    </div>
                   </div>
                   <div className="space-y-4 pt-2">
                     <button onClick={toggleTravaFundo} className={`w-full py-3 rounded-xl font-black text-xs uppercase tracking-widest transition-all border ${salaDados?.poupancaTrancada ? 'bg-slate-800 text-slate-300 border-slate-700' : 'bg-red-900/20 text-red-500 border-red-900/50 hover:bg-red-900/40'}`}>{salaDados?.poupancaTrancada ? 'Liberar Liquidez' : 'Congelar Resgates'}</button>

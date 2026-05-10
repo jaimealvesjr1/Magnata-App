@@ -84,6 +84,7 @@ export default function Dashboard() {
       
       batch.set(salaRef, {
         criadaEm: new Date().toISOString(),
+        inflacaoAcumulada: 1.0,
         poupancaTrancada: false,
         dificuldade: dificuldade,
         leilaoAtual: {},

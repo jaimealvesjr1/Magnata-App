@@ -5,7 +5,7 @@ import { db } from '../config/firebase';
 import propriedadesData from '../data/propriedades.json';
 import toast from 'react-hot-toast';
 import type { Propriedade } from '../types';
-import { formatBRL, calcularPatrimonio } from '../utils';
+import { formatBRL, calcularPatrimonio, calcularValorInflacionado } from '../utils';
 import { useJogadorData } from '../hooks/useJogadorData';
 
 const ROLETA_ALIQUOTAS = [0, 5, 10, 20, 25, 15, 1];
@@ -74,21 +74,24 @@ export default function PainelJogador() {
 
   // 4. Calcula o lucro atual para mostrar no modal
   const calcularLucroAtual = (prop: Propriedade, nivel: number) => {
+    const indice = salaDados?.inflacaoAcumulada || 1.0;
     const base = prop.producao || prop.aluguel_base || prop.aluguel || 0;
-    if (nivel === 1) return formatBRL(base);
+    
+    // Aplicamos a inflação no valor base antes de calcular o nível
+    const baseInflacionada = calcularValorInflacionado(base, indice);
+
+    if (nivel === 1) return formatBRL(baseInflacionada);
     
     const expansoes = prop.expansoes || [];
-    // Níveis intermediários (vêm do array expansoes)
     if (nivel > 1 && nivel <= (expansoes.length + 1)) {
-      return formatBRL(expansoes[nivel - 2]);
+      return formatBRL(calcularValorInflacionado(expansoes[nivel - 2], indice));
     }
     
-    // Nível Máximo (Regra especial)
     if (prop.expansao_maxima) {
-      return `${formatBRL(base)} x 🎲 (Dados)`;
+      return `${formatBRL(baseInflacionada)} x 🎲 (Dados)`;
     }
     
-    return formatBRL(expansoes[expansoes.length - 1] || base);
+    return formatBRL(calcularValorInflacionado(expansoes[expansoes.length - 1] || base, indice));
   };
 
   useEffect(() => {
@@ -653,6 +656,21 @@ export default function PainelJogador() {
               <button onClick={logout} className="p-2 bg-slate-950 hover:bg-slate-800 border border-slate-800 rounded-xl text-xs">🔒 Sair</button>
             </div>
           </div>
+
+          {/* Badge de Inflação no Cabeçalho */}
+          {salaDados?.inflacaoAcumulada !== undefined && (
+            <div className={`mt-2 inline-flex items-center gap-1.5 px-3 py-1 rounded-full border text-[9px] font-black uppercase tracking-widest ${
+              salaDados.inflacaoAcumulada >= 1 
+                ? 'bg-rose-950/30 text-rose-500 border-rose-900/30' 
+                : 'bg-emerald-950/30 text-emerald-500 border-emerald-900/30'
+            }`}>
+              <span>{salaDados.inflacaoAcumulada >= 1 ? '📈' : '📉'}</span>
+              <span>
+                {salaDados.inflacaoAcumulada >= 1 ? 'Inflação' : 'Deflação'}: 
+                {((salaDados.inflacaoAcumulada - 1) * 100).toFixed(1)}%
+              </span>
+            </div>
+          )}
           
           <div className="mb-4">
             <h2 className="text-3xl sm:text-4xl font-black font-mono tracking-tighter text-emerald-400 truncate"><span className="text-sm opacity-50 mr-1">R$</span>{formatBRL(jogador.saldo)}</h2>
@@ -827,7 +845,7 @@ export default function PainelJogador() {
                             <button key={propKey} onClick={() => setPropriedadeSelecionadaKey(propKey)} className="bg-slate-900 border border-slate-800 rounded-2xl p-4 flex flex-col justify-between text-left aspect-square relative overflow-hidden">
                               <div className="absolute top-0 inset-x-0 h-1" style={{ backgroundColor: jogador.cor }}></div>
                               <div><h4 className="text-[11px] font-bold text-slate-200 mt-1">{prop?.nome}</h4><p className="text-[8px] font-bold uppercase text-slate-500 mt-1">{prop?.tipo}</p></div>
-                              <p className="font-mono font-bold text-[10px] text-emerald-400">R$ {formatBRL(prop?.preco)}</p>
+                              <p className="font-mono font-bold text-[10px] text-emerald-400">R$ {formatBRL(calcularValorInflacionado(prop?.preco, salaDados?.inflacaoAcumulada))}</p>
                             </button>
                           );
                       })}

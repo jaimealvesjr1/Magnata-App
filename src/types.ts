@@ -40,6 +40,7 @@ export interface Partida {
   status: 'AGUARDANDO' | 'ATIVA' | 'FINALIZADA';
   aliquotaIndex: number;
   poupancaTrancada: boolean;
+  inflacaoAcumulada?: number;
   finalizadaEm?: string;
   leilaoAtual?: any;
   manchetesVigentes?: any[];

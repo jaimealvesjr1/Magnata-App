@@ -8,21 +8,25 @@ export const formatBRL = (value: number | undefined) => {
   return value.toLocaleString('pt-BR');
 };
 
-export const calcularPatrimonio = (jogador: Jogador) => {
+export const calcularValorInflacionado = (valorBase: number | undefined, indice: number | undefined) => {
+  if (valorBase === undefined) return 0;
+  return Math.floor(valorBase * (indice || 1.0));
+};
+
+export const calcularPatrimonio = (jogador: Jogador, inflacao: number = 1.0) => {
   let total = jogador.saldo || 0;
   total += jogador.poupanca || 0;
 
-  // Soma as propriedades ativas no inventário
-  (jogador.inventario || []).forEach(propKey => {
+  const todasPropriedades = [...(jogador.inventario || []), ...(jogador.licitacoes || [])];
+  
+  todasPropriedades.forEach(propKey => {
     const prop = propDataTyped[propKey];
-    if (prop) total += prop.preco;
-  });
-
-  // Soma as propriedades retidas no Estado (Licitações)
-  (jogador.licitacoes || []).forEach(propKey => {
-    const prop = propDataTyped[propKey];
-    if (prop) total += prop.preco;
+    if (prop) total += calcularValorInflacionado(prop.preco, inflacao);
   });
 
   return total;
+};
+
+export const gerarCodigoSala = () => {
+  return Math.random().toString(36).substring(2, 8).toUpperCase();
 };
