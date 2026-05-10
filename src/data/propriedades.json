@@ -164,7 +164,7 @@
   "fabrica_automoveis_sp": {
     "nome": "Fábrica de Automóveis (SP)",
     "tipo": "Industrial",
-    "preco": 350000,
+    "preco": 250000,
     "melhoria": "R$ 65K / R$ 120K",
     "producao": 30000,
     "expansoes": [40000, 50000],
@@ -200,7 +200,7 @@
   "startup_ia_sp": {
     "nome": "Startup de I.A. (SP)",
     "tipo": "Tecnologia",
-    "preco": 400000,
+    "preco": 350000,
     "melhoria": "R$ 80K / R$ 160K",
     "producao": 45000,
     "expansoes": [55000, 65000],
@@ -216,9 +216,9 @@
     "expansao_maxima": "Dados x Produção"
   },
   "desenv_softwares_sp": {
-    "nome": "Desenvolv. de Softwares (SP)",
+    "nome": "Desenvolvolvimento de Softwares (SP)",
     "tipo": "Tecnologia",
-    "preco": 250000,
+    "preco": 400000,
     "melhoria": "R$ 50K / R$ 100K",
     "producao": 25000,
     "expansoes": [30000, 55000],

@@ -108,6 +108,18 @@ export default function PainelJogador() {
     return () => clearInterval(intervalo);
   }, [leilao]);
 
+  const [tempoDefesa, setTempoDefesa] = useState(0);
+  useEffect(() => {
+    let int: any;
+    if (aquisicaoAlvo) {
+      int = setInterval(() => {
+         const diff = Math.floor((new Date(aquisicaoAlvo.encerraEm).getTime() - Date.now()) / 1000);
+         setTempoDefesa(diff > 0 ? diff : 0);
+      }, 1000);
+    }
+    return () => clearInterval(int);
+  }, [aquisicaoAlvo]);
+
   const realizarTransferencia = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!jogador) return;
@@ -308,6 +320,8 @@ export default function PainelJogador() {
         deducoesEstado,
         dividasPagas: dividasParaPagar,
         pontosExpansaoGerados,
+        lotesVencidosIds,
+        lotesAtivosIds,
         licitacoes: jogador.licitacoes || [],
         mensagemEspecial: avisoDados ? "⚠️ Requer Rolagem de Dados (Nível Máximo)" : "",
         status: 'PENDENTE', 
@@ -585,7 +599,7 @@ export default function PainelJogador() {
                <div className="bg-slate-950 p-4 rounded-xl border border-rose-900/50 mb-6">
                   <p className="text-[10px] text-slate-400 uppercase tracking-widest mb-2">Pague a taxa judicial para bloquear a fusão</p>
                   <p className="text-2xl font-mono font-black text-rose-500">R$ {formatBRL(aquisicaoAlvo.taxaDefesa)}</p>
-                  <p className="text-[10px] text-slate-500 mt-2">Você tem 60 segundos.</p>
+                  <p className="text-[10px] text-slate-500 mt-2">Você tem {tempoDefesa} segundos para bloquear.</p>
                </div>
                <button disabled={isRequesting} onClick={defenderAquisicao} className="w-full py-4 bg-rose-600 text-white font-black text-sm uppercase tracking-widest rounded-xl hover:bg-rose-500 transition-all shadow-lg">Pagar e Bloquear Fusão</button>
                <p className="text-[9px] text-slate-500 mt-4 uppercase">Se o tempo acabar, a propriedade será transferida e você receberá R$ {formatBRL(aquisicaoAlvo.valorBloqueado)}.</p>
@@ -997,7 +1011,9 @@ export default function PainelJogador() {
                     {/* 3. AÇÕES DE VENDA E LICITAÇÃO (PARA TODOS OS TIPOS, SE FOR O DONO) */}
                     {isDono && (
                        <div className="pt-4 border-t border-slate-800 space-y-4">
-                          <button onClick={() => colocarEmLicitacao(propriedadeSelecionadaKey)} className="w-full py-4 bg-amber-900/40 border border-amber-900/50 text-amber-500 font-black text-xs uppercase rounded-xl">🏛️ Enviar para Licitação</button>
+                          {propSelecionada!.tipo !== 'Multinacional' && (
+                             <button onClick={() => colocarEmLicitacao(propriedadeSelecionadaKey)} className="w-full py-4 bg-amber-900/40 border border-amber-900/50 text-amber-500 font-black text-xs uppercase rounded-xl">🏛️ Enviar para Licitação</button>
+                          )}
                           <form onSubmit={solicitarTransferenciaImovel} className="space-y-3">
                              <p className="text-[10px] font-bold text-slate-400 uppercase">Transferir Titularidade</p>
                              <select value={transferirPara} onChange={e => setTransferirPara(e.target.value)} required className="w-full p-3 bg-slate-950 text-white rounded-xl text-xs border border-slate-800"><option value="">Vender / Passar para...</option>{outrosJogadores.map(j => <option key={j.id} value={j.id}>{j.nome}</option>)}</select>

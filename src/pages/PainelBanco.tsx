@@ -1,5 +1,5 @@
 // src/pages/PainelBanco.tsx
-import { useState } from 'react';
+import { useState, useRef, useEffect } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import { doc, updateDoc, increment, writeBatch, arrayRemove, arrayUnion, deleteDoc, addDoc, collection, setDoc } from 'firebase/firestore';
 import { db } from '../config/firebase';
@@ -22,6 +22,7 @@ export default function PainelBanco() {
   const inadimplentes = jogadores.filter(j => j.saldo < 0);
 
   const [abaInterna, setAbaInterna] = useState<'CAIXA' | 'CARTORIO' | 'JORNAL'>('CAIXA');
+  const [moedaInjecao, setMoedaInjecao] = useState<'SALDO' | 'PONTOS'>('SALDO');
   const [valorTransacao, setValorTransacao] = useState('');
   const [jogadorAlvo, setJogadorAlvo] = useState('');
   const [isProcessing, setIsProcessing] = useState(false);
@@ -32,7 +33,6 @@ export default function PainelBanco() {
   const [leilaoLanceInicial, setLeilaoLanceInicial] = useState('');
   const [leilaoTempo, setLeilaoTempo] = useState('90');
 
-  // Novos Estados para a Emissão do Tesouro Personalizado
   const [tesouroValor, setTesouroValor] = useState('500000');
   const [tesouroPrazo, setTesouroPrazo] = useState('3');
   const [tesouroTipo, setTesouroTipo] = useState<'PREFIXADO' | 'POSFIXADO'>('PREFIXADO');
@@ -73,7 +73,33 @@ export default function PainelBanco() {
     }
   };
 
-  // Nova Lógica de Emissão Personalizada
+  const leilaoRef = useRef(leilao);
+  useEffect(() => { leilaoRef.current = leilao; }, [leilao]);
+  const [tempoLeilao, setTempoLeilao] = useState(0);
+
+  useEffect(() => {
+      if (!leilao) return;
+      const interval = setInterval(() => {
+          const diff = Math.floor((new Date(leilaoRef.current.encerraEm).getTime() - Date.now()) / 1000);
+          setTempoLeilao(diff > 0 ? diff : 0);
+          
+          if (diff <= 0 && leilaoRef.current.ativo) {
+              clearInterval(interval);
+              const l = leilaoRef.current;
+              if (!l.maiorLicitanteId) {
+                 updateDoc(doc(db, 'partidas', salaId!, 'leilao', 'atual'), { ativo: false });
+              } else {
+                 const batch = writeBatch(db);
+                 batch.update(doc(db, 'partidas', salaId!, 'jogadores', l.maiorLicitanteId), { inventario: arrayUnion(l.propriedadeKey), saldo: increment(-l.lanceAtual) });
+                 batch.update(doc(db, 'partidas', salaId!, 'leilao', 'atual'), { ativo: false });
+                 batch.commit();
+                 toast.success("Pregão encerrado automaticamente!");
+              }
+          }
+      }, 1000);
+      return () => clearInterval(interval);
+  }, [leilao?.encerraEm]);
+
   const emitirTesouroPersonalizado = async (e: React.FormEvent) => {
     e.preventDefault();
     setIsProcessing(true);
@@ -212,22 +238,27 @@ export default function PainelBanco() {
     e.preventDefault();
     if (!jogadorAlvo || !valorTransacao) return;
     const valorNum = Number(valorTransacao);
+    const campo = moedaInjecao === 'SALDO' ? 'saldo' : 'pontosExpansao';
     
     try {
       if (jogadorAlvo === 'TODOS') {
           const batch = writeBatch(db);
           jogadores.forEach(j => {
              batch.update(doc(db, 'partidas', salaId!, 'jogadores', j.id), {
-                 saldo: tipo === 'CREDITAR' ? increment(valorNum) : increment(-valorNum)
+                 [campo]: tipo === 'CREDITAR' ? increment(valorNum) : increment(-valorNum)
              });
           });
           await batch.commit();
-          await registrarLog(`${tipo === 'CREDITAR' ? 'Emissão' : 'Confisco'} Global (Todos)`, valorNum, ['TODOS']);
+          await registrarLog(`${tipo === 'CREDITAR' ? 'Emissão' : 'Confisco'} Global (${moedaInjecao})`, valorNum, ['TODOS']);
       } else {
-          await updateDoc(doc(db, 'partidas', salaId!, 'jogadores', jogadorAlvo), { saldo: tipo === 'CREDITAR' ? increment(valorNum) : increment(-valorNum) });
-          await registrarLog(`${tipo === 'CREDITAR' ? 'Emissão' : 'Confisco'} p/ Titular`, valorNum, [jogadorAlvo]);
+          // CORREÇÃO AQUI: Agora usa [campo] em vez de 'saldo' fixo
+          await updateDoc(doc(db, 'partidas', salaId!, 'jogadores', jogadorAlvo), { 
+            [campo]: tipo === 'CREDITAR' ? increment(valorNum) : increment(-valorNum) 
+          });
+          await registrarLog(`${tipo === 'CREDITAR' ? 'Emissão' : 'Confisco'} p/ Titular (${moedaInjecao})`, valorNum, [jogadorAlvo]);
       }
-      toast.success('Operação concluída!'); setValorTransacao('');
+      toast.success('Operação concluída!'); 
+      setValorTransacao('');
     } catch (error) { toast.error("Falha na transação."); }
   };
 
@@ -359,13 +390,15 @@ export default function PainelBanco() {
   // --- LÓGICA DO IMPOSTO SOBRE GRANDES FORTUNAS (IGF) ---
   const [igfAlvo, setIgfAlvo] = useState('');
   const [igfTaxa, setIgfTaxa] = useState('5');
+  const [igfBase, setIgfBase] = useState<'PATRIMONIO' | 'SALDO'>('PATRIMONIO');
 
   const aplicarIGF = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!igfAlvo || !igfTaxa) return;
     const taxa = Number(igfTaxa);
     if (taxa <= 0 || taxa > 100) return toast.error("Taxa inválida.");
-    if (!window.confirm(`Aplicar ${taxa}% de IGF sobre o patrimônio total? (As parcelas serão limitadas a 200k/mês)`)) return;
+    
+    if (!window.confirm(`Aplicar ${taxa}% de IGF sobre o ${igfBase === 'PATRIMONIO' ? 'Patrimônio Total' : 'Saldo Corrente'}?`)) return;
 
     setIsProcessing(true);
     try {
@@ -373,11 +406,10 @@ export default function PainelBanco() {
       const alvos = igfAlvo === 'TODOS' ? jogadores : jogadores.filter(j => j.id === igfAlvo);
 
       alvos.forEach(jog => {
-        const patrimonio = calcularPatrimonio(jog);
-        const valorImposto = Math.floor(patrimonio * (taxa / 100));
+        const baseCalc = igfBase === 'PATRIMONIO' ? calcularPatrimonio(jog) : jog.saldo;
+        const valorImposto = Math.floor(Math.max(0, baseCalc) * (taxa / 100));
         
         if (valorImposto > 0) {
-          // Cria parcelas de no máximo 200.000
           const parcelas = Math.max(1, Math.ceil(valorImposto / 200000));
           const valorParcela = Math.floor(valorImposto / parcelas);
 
@@ -391,9 +423,9 @@ export default function PainelBanco() {
       });
 
       await batch.commit();
-      await registrarLog(`IGF de ${taxa}% aplicado p/ ${igfAlvo === 'TODOS' ? 'TODOS' : alvos[0]?.nome}`, 0, ['TODOS']);
-      toast.success("IGF Lançado no Serasa dos jogadores!");
-      setIgfAlvo(''); setIgfTaxa('5');
+      await registrarLog(`IGF de ${taxa}% (${igfBase}) aplicado p/ ${igfAlvo === 'TODOS' ? 'TODOS' : alvos[0]?.nome}`, 0, ['TODOS']);
+      toast.success("Imposto lançado no sistema!");
+      setIgfAlvo(''); 
     } catch(e) { toast.error("Erro no IGF."); } finally { setIsProcessing(false); }
   };
 
@@ -499,19 +531,20 @@ export default function PainelBanco() {
 
       <div className="flex-1 grid grid-cols-1 md:grid-cols-12 gap-4">
         <aside className="md:col-span-4 flex flex-col gap-4">
-<div className="bg-slate-900 p-5 rounded-3xl border border-slate-800 flex-1 flex flex-col">
+          <div className="bg-slate-900 p-5 rounded-3xl border border-slate-800 flex-1 flex flex-col">
              <h2 className="text-sm font-bold text-slate-400 uppercase tracking-widest mb-4">🏆 Ranking de Patrimônio</h2>
              <div className="space-y-3 flex-1 overflow-y-auto pr-2 scrollbar-hide max-h-[40vh]">
                {jogadoresRankeados.map((jog, index) => (
-                <div key={jog.id} className="flex justify-between items-center p-4 bg-slate-950 rounded-2xl border border-slate-800">
-                  <div className="flex items-center gap-3 overflow-hidden">
-                    <span className="text-xs font-black text-slate-500 w-4">#{index + 1}</span>
-                    <div className="w-2 h-10 rounded-full shrink-0" style={{ backgroundColor: jog.cor }}></div>
-                    <p className="font-bold uppercase text-xs sm:text-sm text-white truncate pr-2">{jog.nome}</p>
-                  </div>
-                  <div className="text-right shrink-0">
-                    <p className="text-emerald-400 font-mono font-bold text-xs sm:text-sm mb-0.5">R$ {formatBRL(calcularPatrimonio(jog))}</p>
-                    <p className="text-[9px] sm:text-[10px] text-slate-400 uppercase font-mono tracking-widest">C/C: R$ {formatBRL(jog.saldo)}</p>
+                <div className="flex items-center gap-3 overflow-hidden">
+                  <span className="text-xs font-black text-slate-500 w-4">#{index + 1}</span>
+                  <div className="w-2 h-10 rounded-full shrink-0" style={{ backgroundColor: jog.cor }}></div>
+                  <div>
+                      <p className="font-bold uppercase text-xs sm:text-sm text-white truncate pr-2">{jog.nome}</p>
+                      <div className="flex gap-1 mt-1">
+                        {[0,1,2,3].map(i => (
+                          <div key={i} className={`w-2 h-2 rounded-full ${jog.tarefasConcluidas?.[i] ? 'bg-blue-500 shadow-[0_0_5px_#3B82F6]' : 'bg-slate-800'}`}></div>
+                        ))}
+                      </div>
                   </div>
                 </div>
               ))}
@@ -562,26 +595,30 @@ export default function PainelBanco() {
             </div>
           )}
 
-          {(solicitacoesEstado.length > 0 || salariosPendentes.length > 0) && (
-            <section className="bg-emerald-950/30 p-6 rounded-3xl shadow-lg border border-emerald-900/50">
-              <h2 className="text-xs font-bold text-emerald-500 uppercase tracking-widest mb-5">⚖️ BNDES e Burocracia Federal</h2>
+          {/* SECÇÃO UNIFICADA: BUROCRACIA FEDERAL (Salários, BNDES e Validação de Contratos) */}
+          {(solicitacoesEstado.length > 0 || salariosPendentes.length > 0 || transferenciasPendentes.length > 0) && (
+            <section className="bg-emerald-950/30 p-6 rounded-3xl shadow-lg border border-emerald-900/50 mb-4">
+              <h2 className="text-xs font-bold text-emerald-500 uppercase tracking-widest mb-5 flex justify-between">
+                <span>⚖️ Central de Burocracia</span>
+                <span className="text-[9px] bg-emerald-900/50 text-emerald-300 px-2 py-1 rounded">ITBI ATUAL: {ROLETA_ALIQUOTAS[salaDados?.aliquotaIndex || 0]}%</span>
+              </h2>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                {/* Solicitacoes */}
                 {solicitacoesEstado.map(sol => (
-                  <div key={sol.id} className={`border rounded-2xl p-4 flex flex-col justify-between shadow-lg ${sol.tipo === 'BNDES' ? 'bg-indigo-950/40 border-indigo-900/50' : 'bg-slate-950 border-emerald-900/50'}`}>
+                  <div key={sol.id} className="border bg-slate-950 border-emerald-900/50 rounded-2xl p-4 flex flex-col justify-between shadow-lg">
                     <div>
                       <h4 className="text-sm font-bold text-white uppercase">{sol.jogadorNome}</h4>
-                      <p className="text-[10px] text-slate-400 mt-1 uppercase tracking-widest font-bold">
-                        {sol.tipo === 'BNDES' ? <span className="text-indigo-400">Empréstimo BNDES ({sol.parcelas}x)</span> : sol.tipo}
-                      </p>
+                      <p className="text-[10px] text-emerald-500 mt-1 uppercase tracking-widest font-bold">{sol.tipo}</p>
                       <p className="text-xl font-mono font-black text-emerald-400 mt-2 border-b border-slate-800 pb-2">R$ {(sol.valor || sol.valorSolicitado || 0).toLocaleString('pt-BR')}</p>
                       {sol.tipo === 'BNDES' && <p className="text-[9px] text-indigo-300 mt-2">Juros: {sol.jurosTotal}% | Parcela: R$ {(sol.valorParcela).toLocaleString('pt-BR')}</p>}
                     </div>
                     <div className="flex gap-2 mt-3">
-                      <button onClick={() => processarSolicitacaoEstado(sol, 'APROVAR')} className="flex-1 bg-emerald-600 hover:bg-emerald-500 text-white py-3 rounded-lg text-[10px] font-bold uppercase tracking-widest">Aprovar</button>
+                      <button onClick={() => processarSolicitacaoEstado(sol, 'APROVAR')} className="flex-1 bg-emerald-600 hover:bg-emerald-500 text-white py-3 rounded-lg text-[10px] font-bold uppercase">Aprovar</button>
                       <button onClick={() => processarSolicitacaoEstado(sol, 'REJEITAR')} className="px-4 bg-slate-800 text-slate-400 rounded-lg font-bold">✕</button>
                     </div>
                   </div>
                 ))}
+                {/* Salarios */}
                 {salariosPendentes.map(sal => (
                   <div key={sal.id} className="bg-slate-950 border border-emerald-900/50 rounded-2xl p-4 flex flex-col justify-between shadow-lg">
                     <div>
@@ -591,11 +628,27 @@ export default function PainelBanco() {
                       {sal.deducoesEstado > 0 && <p className="text-[9px] text-rose-400 mt-2 font-bold">- R$ {sal.deducoesEstado.toLocaleString('pt-BR')} (Dívidas Estatais)</p>}
                     </div>
                     <div className="flex gap-2 mt-3">
-                      <button onClick={() => processarSalario(sal, 'APROVAR')} className="flex-1 bg-emerald-600 hover:bg-emerald-500 text-white py-3 rounded-lg text-[10px] font-bold uppercase tracking-widest">Pagar & Debitar</button>
-                      <button onClick={() => processarSalario(sal, 'REJEITAR')} className="px-4 bg-slate-800 text-slate-400 rounded-lg font-bold">✕</button>
+                      <button onClick={() => processarSalario(sal, 'APROVAR')} className="flex-1 bg-emerald-600 hover:bg-emerald-500 text-white py-3 rounded-lg text-[10px] font-bold uppercase">Pagar & Debitar</button>
                     </div>
                   </div>
                 ))}
+                {/* Contratos de Transferência (ITBI) */}
+                {transferenciasPendentes.map(t => {
+                   const propInfo = (propriedadesData as any)[t.propriedadeKey];
+                   return (
+                     <div key={t.id} className="bg-slate-950 border border-indigo-900/50 rounded-2xl p-4 flex flex-col justify-between shadow-lg">
+                       <div>
+                         <h4 className="text-sm font-bold text-indigo-400 uppercase">Transferência Privada</h4>
+                         <p className="text-[10px] font-bold text-white uppercase mt-1 truncate">{propInfo?.nome}</p>
+                         <p className="text-[9px] text-slate-400 mt-2">De <span className="text-rose-400">{t.vendedorNome}</span> para <span className="text-emerald-400">{t.compradorNome}</span></p>
+                       </div>
+                       <div className="flex gap-2 mt-3">
+                         <button onClick={() => processarContrato(t, 'APROVAR')} className="flex-1 bg-indigo-600 text-white py-3 rounded-lg text-[9px] font-bold uppercase">Aprovar & ITBI</button>
+                         <button onClick={() => processarContrato(t, 'REJEITAR')} className="px-4 bg-slate-800 text-slate-400 rounded-lg font-bold">✕</button>
+                       </div>
+                     </div>
+                   )
+                })}
               </div>
             </section>
           )}
@@ -603,7 +656,6 @@ export default function PainelBanco() {
           {abaInterna === 'CAIXA' && (
             <div className="space-y-4">
               
-              {/* PRIMEIRA LINHA: Injeção Direta (1/3) | Fundo DI (1/3) | Auditoria (1/3) */}
               <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
                 
                 {/* 1. Injeção Direta */}
@@ -615,10 +667,15 @@ export default function PainelBanco() {
                         <option value="TODOS">👥 TODOS OS JOGADORES</option>
                         {jogadores.map(j => <option key={j.id} value={j.id}>{j.nome}</option>)}
                     </select>
-                    <input type="number" value={valorTransacao} onChange={(e) => setValorTransacao(e.target.value)} placeholder="Valor R$" className="w-full p-3 bg-slate-950 text-white border border-slate-800 rounded-xl font-mono outline-none" />
+                    <input type="number" value={valorTransacao} onChange={(e) => setValorTransacao(e.target.value)} placeholder="Valor" className="w-full p-3 bg-slate-950 text-white border border-slate-800 rounded-xl font-mono outline-none" />
+                    <select value={moedaInjecao} onChange={e => setMoedaInjecao(e.target.value as any)} className="w-full p-3 bg-slate-950 text-white border border-slate-800 rounded-xl font-bold text-xs mt-2 outline-none">
+                      <option value="SALDO">Dinheiro (R$)</option>
+                      <option value="PONTOS">Pontos de Expansão (✨)</option>
+                    </select>
+                    {/* ADICIONADO: Botões de ação */}
                     <div className="grid grid-cols-2 gap-2 pt-2">
-                      <button onClick={(e) => executarTransacao('DEBITAR', e)} className="bg-red-950/40 text-red-500 py-3 rounded-xl text-[10px] font-bold uppercase hover:bg-red-900/60 transition-colors">Confiscar</button>
-                      <button onClick={(e) => executarTransacao('CREDITAR', e)} className="bg-emerald-600 text-white py-3 rounded-xl text-[10px] font-bold uppercase hover:bg-emerald-500 transition-colors">Injetar</button>
+                      <button onClick={(e) => executarTransacao('DEBITAR', e)} className="bg-red-950/40 text-red-500 py-3 rounded-xl text-[10px] font-bold uppercase">Confiscar</button>
+                      <button onClick={(e) => executarTransacao('CREDITAR', e)} className="bg-emerald-600 text-white py-3 rounded-xl text-[10px] font-bold uppercase">Injetar</button>
                     </div>
                   </form>
                 </section>
@@ -644,20 +701,27 @@ export default function PainelBanco() {
                 {/* 3. Auditoria (IGF) */}
                 <section className="h-fit bg-rose-950/20 p-6 rounded-3xl shadow-lg border border-rose-900/50">
                   <h2 className="text-xs font-black text-rose-500 uppercase tracking-widest mb-4 flex items-center gap-2"><span>⚖️</span> Auditoria: Grandes Fortunas</h2>
-                  <p className="text-[9px] text-rose-400/70 uppercase mb-3 leading-relaxed">Avalia o Patrimônio Total (Dinheiro + Fundo + Imóveis) e emite uma dívida em parcelas de até R$ 200K deduzidas no salário.</p>
                   <form onSubmit={aplicarIGF} className="space-y-2">
                     <select value={igfAlvo} onChange={(e) => setIgfAlvo(e.target.value)} required className="w-full p-3 bg-slate-950 text-white border border-rose-900/50 rounded-xl font-bold text-xs outline-none">
                       <option value="">Aplicar multa em...</option>
                       <option value="TODOS">👥 TODOS OS JOGADORES</option>
                       {jogadores.map(j => <option key={j.id} value={j.id}>👤 {j.nome}</option>)}
                     </select>
+                    
+                    <select value={igfBase} onChange={e => setIgfBase(e.target.value as any)} className="w-full p-3 bg-slate-950 text-white border border-rose-900/50 rounded-xl font-bold text-xs outline-none">
+                      <option value="PATRIMONIO">Sobre o Patrimônio Total</option>
+                      <option value="SALDO">Sobre o Saldo em Conta</option>
+                    </select>
+
                     <div className="grid grid-cols-2 gap-2 pt-2">
                       <div>
                         <label className="text-[9px] font-bold text-rose-500 uppercase px-1">Aliquota (%)</label>
+                        {/* ADICIONADO: Input de taxa */}
                         <input type="number" value={igfTaxa} onChange={(e) => setIgfTaxa(e.target.value)} required placeholder="Ex: 5" className="w-full p-3 bg-slate-950 text-white border border-rose-900/50 rounded-xl font-mono text-sm outline-none" />
                       </div>
                       <div className="flex items-end">
-                        <button type="submit" disabled={isProcessing} className="w-full bg-rose-700 hover:bg-rose-600 text-white py-3 rounded-xl text-[10px] font-black uppercase tracking-widest shadow-lg transition-all">Tributar</button>
+                        {/* ADICIONADO: Botão de envio */}
+                        <button type="submit" disabled={isProcessing} className="w-full bg-rose-700 hover:bg-rose-600 text-white py-3 rounded-xl text-[10px] font-black uppercase shadow-lg transition-all">Tributar</button>
                       </div>
                     </div>
                   </form>
@@ -665,7 +729,6 @@ export default function PainelBanco() {
 
               </div>
 
-              {/* SEGUNDA LINHA: Emissão de Títulos (1/3) | Livro Caixa (2/3) */}
               <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
                 
                 {/* 1. Emissão de Títulos (1 coluna) */}
@@ -724,6 +787,27 @@ export default function PainelBanco() {
 
           {abaInterna === 'CARTORIO' && (
             <div className="space-y-4">
+              
+              {jogadores.flatMap(j => (j.licitacoes || []).map(propKey => ({ propKey, jogador: j }))).length > 0 && (
+                 <section className="bg-amber-950/20 p-6 rounded-3xl border border-amber-900/50 shadow-lg">
+                    <h2 className="text-xs font-bold text-amber-500 uppercase tracking-widest mb-4 flex gap-2"><span>📜</span> Propriedades Retidas no Estado</h2>
+                    <div className="space-y-3">
+                       {jogadores.flatMap(j => (j.licitacoes || []).map(propKey => ({ propKey, jogador: j }))).map((item, i) => {
+                           const propInfo = propDataTyped[item.propKey];
+                           return (
+                              <div key={i} className="bg-slate-950 p-4 rounded-xl border border-amber-900/30 flex justify-between items-center">
+                                 <div>
+                                    <p className="text-[10px] text-slate-400 uppercase">Titular Oculto: <span className="text-white font-bold">{item.jogador.nome}</span></p>
+                                    <p className="font-black text-amber-400">{propInfo.nome}</p>
+                                 </div>
+                                 <p className="font-mono text-emerald-400 font-bold text-xs">R$ {formatBRL(propInfo.preco)}</p>
+                              </div>
+                           )
+                       })}
+                    </div>
+                 </section>
+              )}
+
               {aquisicoesHostis.length > 0 && (
                 <section className="bg-rose-950/20 p-6 rounded-3xl border border-rose-900/50 shadow-lg">
                   <h2 className="text-xs font-black text-rose-500 uppercase tracking-widest mb-4 animate-pulse">⚠️ Fusões e Aquisições Hostis</h2>
@@ -736,12 +820,18 @@ export default function PainelBanco() {
                             <p className="text-[10px] font-bold text-slate-400 uppercase">Ataque de <span className="text-white">{aq.atacanteNome}</span> a <span className="text-white">{aq.defensorNome}</span></p>
                             <h3 className="text-lg font-black text-rose-400 uppercase">{(propriedadesData as any)[aq.propriedadeKey]?.nome}</h3>
                           </div>
-                          <div className="text-right">
+                          <div className="flex gap-2 text-right">
                             {tempoFaltando > 0 ? (
                                <span className="text-rose-500 font-mono font-black text-xl px-3 py-1 rounded bg-rose-950">⏱️ {tempoFaltando}s</span>
                             ) : (
-                               <button onClick={() => liquidarAquisicaoHostil(aq)} disabled={isProcessing} className="bg-rose-600 hover:bg-rose-500 text-white px-4 py-2 rounded-xl text-[10px] font-black uppercase shadow-lg">Liquidar Compra Force</button>
+                               <button onClick={() => liquidarAquisicaoHostil(aq)} disabled={isProcessing} className="bg-rose-600 hover:bg-rose-500 text-white px-4 py-2 rounded-xl text-[10px] font-black uppercase">Liquidar Force</button>
                             )}
+                            <button onClick={async () => {
+                               const batch = writeBatch(db);
+                               batch.update(doc(db, 'partidas', salaId!, 'jogadores', aq.atacanteId), { saldo: increment(aq.valorBloqueado) });
+                               batch.delete(doc(db, 'partidas', salaId!, 'aquisicoes', aq.id));
+                               await batch.commit(); toast.success("Cancelado!");
+                            }} className="bg-slate-800 text-slate-400 hover:text-white px-4 py-2 rounded-xl text-[10px] font-black uppercase">Cancelar</button>
                           </div>
                         </div>
                       )
@@ -753,7 +843,7 @@ export default function PainelBanco() {
               <section className={`p-6 rounded-3xl border shadow-lg ${leilao ? 'bg-indigo-950/20 border-indigo-900/50 ring-2 ring-indigo-500/30' : 'bg-slate-900 border-slate-800'}`}>
                 <div className="flex items-center justify-between mb-5">
                   <h2 className="text-xs font-bold uppercase tracking-widest text-indigo-400"><span className="text-lg">⚖️</span> Pregão Eletrônico</h2>
-                  {leilao && <span className="bg-indigo-600 text-white px-3 py-1 rounded text-[10px] font-black uppercase animate-pulse">Ativo</span>}
+                  {leilao && <span className="bg-indigo-600 text-white px-3 py-1 rounded text-[10px] font-black uppercase animate-pulse">⏱️ {tempoLeilao}s</span>}
                 </div>
                 {!leilao ? (
                   <form onSubmit={iniciarPregao} className="grid grid-cols-1 sm:grid-cols-3 gap-4 items-end">

@@ -103,5 +103,11 @@
     "texto": "Fiscais ambientais paralisaram construções em todo o território nacional para avaliar impactos.",
     "efeito": "REGRA GLOBAL: Nenhum jogador pode usar a função 'Expandir Nível' enquanto esta manchete estiver ativa.",
     "tipo": "negativo_global"
+  },
+  {
+    "titulo": "Casamento do Ano!",
+    "texto": "O Herdeiro da família está se casando. É hora de abrir a carteira para dar presentes milionários.",
+    "efeito": "Ação Global: O Jogador rola um dado. TODOS os outros jogadores pagam o valor de Dado x R$ 25.000.",
+    "tipo": "positivo_individual"
   }
 ]
