@@ -1,0 +1,347 @@
+{
+  "praia_forte_ba": {
+    "nome": "Praia do Forte (BA)",
+    "tipo": "Residencial",
+    "preco": 70000,
+    "melhoria": "R$ 12K / R$ 15K",
+    "aluguel": 5000,
+    "expansoes": [10000, 20000, 40000],
+    "expansao_maxima": 70000
+  },
+  "centro_hist_ba": {
+    "nome": "Centro Hist. de Salvador (BA)",
+    "tipo": "Residencial",
+    "preco": 80000,
+    "melhoria": "R$ 13K / R$ 35K",
+    "aluguel": 7000,
+    "expansoes": [12000, 25000, 48000],
+    "expansao_maxima": 80000
+  },
+  "armacao_buzios_rj": {
+    "nome": "Armação dos Búzios (RJ)",
+    "tipo": "Residencial",
+    "preco": 85000,
+    "melhoria": "R$ 14K / R$ 37K",
+    "aluguel": 6000,
+    "expansoes": [12000, 23000, 45000],
+    "expansao_maxima": 80000
+  },
+  "copacabana_rj": {
+    "nome": "Copacabana (RJ)",
+    "tipo": "Residencial",
+    "preco": 120000,
+    "melhoria": "R$ 20K / R$ 50K",
+    "aluguel": 15000,
+    "expansoes": [30000, 60000, 100000],
+    "expansao_maxima": 120000
+  },
+  "goiania_go": {
+    "nome": "Goiânia (GO)",
+    "tipo": "Residencial",
+    "preco": 90000,
+    "melhoria": "R$ 18K / R$ 45K",
+    "aluguel": 8000,
+    "expansoes": [14000, 28000, 55000],
+    "expansao_maxima": 95000
+  },
+  "jardins_sp": {
+    "nome": "Jardins (SP)",
+    "tipo": "Residencial",
+    "preco": 110000,
+    "melhoria": "R$ 15K / R$ 40K",
+    "aluguel": 6000,
+    "expansoes": [12000, 24000, 50000],
+    "expansao_maxima": 85000
+  },
+  "alphaville_sp": {
+    "nome": "Alphaville (SP)",
+    "tipo": "Residencial",
+    "preco": 140000,
+    "melhoria": "R$ 25K / R$ 60K",
+    "aluguel": 10000,
+    "expansoes": [18000, 35000, 70000],
+    "expansao_maxima": 125000
+  },
+  "lago_sul_df": {
+    "nome": "Lago Sul (DF)",
+    "tipo": "Residencial",
+    "preco": 100000,
+    "melhoria": "R$ 17K / R$ 42K",
+    "aluguel": 8000,
+    "expansoes": [18000, 37000, 65000],
+    "expansao_maxima": 95000
+  },
+  "nova_lima_mg": {
+    "nome": "Nova Lima (MG)",
+    "tipo": "Residencial",
+    "preco": 95000,
+    "melhoria": "R$ 16K / R$ 42K",
+    "aluguel": 7000,
+    "expansoes": [15000, 28000, 54000],
+    "expansao_maxima": 90000
+  },
+  "monte_verde_mg": {
+    "nome": "Monte Verde (MG)",
+    "tipo": "Residencial",
+    "preco": 75000,
+    "melhoria": "R$ 13K / R$ 32K",
+    "aluguel": 4000,
+    "expansoes": [10000, 19000, 32000],
+    "expansao_maxima": 70000
+  },
+  "plantacao_algodao_ba": {
+    "nome": "Plantação de Algodão (BA)",
+    "tipo": "Agronegócio",
+    "preco": 190000,
+    "melhoria": "R$ 50K / R$ 100K",
+    "producao": 25000,
+    "expansoes": [35000, 75000],
+    "expansao_maxima": "Dados x Produção"
+  },
+  "pecuaria_corte_go": {
+    "nome": "Pecuária de Corte (GO)",
+    "tipo": "Agronegócio",
+    "preco": 220000,
+    "melhoria": "R$ 50K / R$ 110K",
+    "producao": 28000,
+    "expansoes": [42000, 84000],
+    "expansao_maxima": "Dados x Produção"
+  },
+  "fazenda_soja_go": {
+    "nome": "Fazenda de Soja (GO)",
+    "tipo": "Agronegócio",
+    "preco": 200000,
+    "melhoria": "R$ 50K / R$ 100K",
+    "producao": 24000,
+    "expansoes": [36000, 72000],
+    "expansao_maxima": "Dados x Produção"
+  },
+  "usina_cana_sp": {
+    "nome": "Usina de Cana (SP)",
+    "tipo": "Agronegócio",
+    "preco": 180000,
+    "melhoria": "R$ 50K / R$ 95K",
+    "producao": 22000,
+    "expansoes": [35000, 70000],
+    "expansao_maxima": "Dados x Produção"
+  },
+  "fazenda_cafe_mg": {
+    "nome": "Fazenda de Café (MG)",
+    "tipo": "Agronegócio",
+    "preco": 160000,
+    "melhoria": "R$ 40K / R$ 90K",
+    "producao": 21000,
+    "expansoes": [32000, 66000],
+    "expansao_maxima": "Dados x Produção"
+  },
+  "fabrica_roupas_ba": {
+    "nome": "Fábrica de Roupas (BA)",
+    "tipo": "Industrial",
+    "preco": 200000,
+    "melhoria": "R$ 40K / R$ 80K",
+    "producao": 20000,
+    "expansoes": [30000, 50000],
+    "expansao_maxima": "Dados x Produção"
+  },
+  "usina_energia_rj": {
+    "nome": "Usina de Energia (RJ)",
+    "tipo": "Industrial",
+    "preco": 300000,
+    "melhoria": "R$ 60K / R$ 120K",
+    "producao": 30000,
+    "expansoes": [35000, 45000],
+    "expansao_maxima": "Dados x Produção"
+  },
+  "fabrica_alimentos_rj": {
+    "nome": "Fábrica de Alimentos (RJ)",
+    "tipo": "Industrial",
+    "preco": 220000,
+    "melhoria": "R$ 45K / R$ 90K",
+    "producao": 22000,
+    "expansoes": [30000, 40000],
+    "expansao_maxima": "Dados x Produção"
+  },
+  "fabrica_automoveis_sp": {
+    "nome": "Fábrica de Automóveis (SP)",
+    "tipo": "Industrial",
+    "preco": 350000,
+    "melhoria": "R$ 65K / R$ 120K",
+    "producao": 30000,
+    "expansoes": [40000, 50000],
+    "expansao_maxima": "Dados x Produção"
+  },
+  "industria_quimica_mg": {
+    "nome": "Indústria Química (MG)",
+    "tipo": "Industrial",
+    "preco": 200000,
+    "melhoria": "R$ 45K / R$ 90K",
+    "producao": 22000,
+    "expansoes": [27000, 50000],
+    "expansao_maxima": "Dados x Produção"
+  },
+  "fabrica_eletronicos_mg": {
+    "nome": "Fábrica de Eletrônicos (MG)",
+    "tipo": "Industrial",
+    "preco": 450000,
+    "melhoria": "R$ 90K / R$ 150K",
+    "producao": 45000,
+    "expansoes": [52000, 95000],
+    "expansao_maxima": "Dados x Produção"
+  },
+  "empresa_ecommerce_rj": {
+    "nome": "Empresa de E-Commerce (RJ)",
+    "tipo": "Tecnologia",
+    "preco": 380000,
+    "melhoria": "R$ 70K / R$ 130K",
+    "producao": 30000,
+    "expansoes": [35000, 45000],
+    "expansao_maxima": "Dados x Produção"
+  },
+  "startup_ia_sp": {
+    "nome": "Startup de I.A. (SP)",
+    "tipo": "Tecnologia",
+    "preco": 400000,
+    "melhoria": "R$ 80K / R$ 160K",
+    "producao": 45000,
+    "expansoes": [55000, 65000],
+    "expansao_maxima": "Dados x Produção"
+  },
+  "consultoria_ti_df": {
+    "nome": "Consultoria em TI (DF)",
+    "tipo": "Tecnologia",
+    "preco": 300000,
+    "melhoria": "R$ 60K / R$ 115K",
+    "producao": 25000,
+    "expansoes": [30000, 35000],
+    "expansao_maxima": "Dados x Produção"
+  },
+  "desenv_softwares_sp": {
+    "nome": "Desenvolv. de Softwares (SP)",
+    "tipo": "Tecnologia",
+    "preco": 250000,
+    "melhoria": "R$ 50K / R$ 100K",
+    "producao": 25000,
+    "expansoes": [30000, 55000],
+    "expansao_maxima": "Dados x Produção"
+  },
+  "ecoenergia_a1": {
+    "nome": "EcoEnergia A1",
+    "tipo": "Multinacional",
+    "preco": 220000,
+    "lucro_acao": 25000,
+    "combo_2": 22000,
+    "combo_3": 20000
+  },
+  "ecoenergia_a2": {
+    "nome": "EcoEnergia A2",
+    "tipo": "Multinacional",
+    "preco": 220000,
+    "lucro_acao": 25000,
+    "combo_2": 22000,
+    "combo_3": 20000
+  },
+  "ecoenergia_a3": {
+    "nome": "EcoEnergia A3",
+    "tipo": "Multinacional",
+    "preco": 220000,
+    "lucro_acao": 25000,
+    "combo_2": 22000,
+    "combo_3": 20000
+  },
+  "ecomotion_a1": {
+    "nome": "Ecomotion Motors A1",
+    "tipo": "Multinacional",
+    "preco": 300000,
+    "lucro_acao": 35000,
+    "combo_2": 30000,
+    "combo_3": 25000
+  },
+  "ecomotion_a2": {
+    "nome": "Ecomotion Motors A2",
+    "tipo": "Multinacional",
+    "preco": 300000,
+    "lucro_acao": 35000,
+    "combo_2": 30000,
+    "combo_3": 25000
+  },
+  "ecomotion_a3": {
+    "nome": "Ecomotion Motors A3",
+    "tipo": "Multinacional",
+    "preco": 300000,
+    "lucro_acao": 35000,
+    "combo_2": 30000,
+    "combo_3": 25000
+  },
+  "pharma_a1": {
+    "nome": "Pharma Solutions A1",
+    "tipo": "Multinacional",
+    "preco": 280000,
+    "lucro_acao": 30000,
+    "combo_2": 25000,
+    "combo_3": 20000
+  },
+  "pharma_a2": {
+    "nome": "Pharma Solutions A2",
+    "tipo": "Multinacional",
+    "preco": 280000,
+    "lucro_acao": 30000,
+    "combo_2": 25000,
+    "combo_3": 20000
+  },
+  "pharma_a3": {
+    "nome": "Pharma Solutions A3",
+    "tipo": "Multinacional",
+    "preco": 280000,
+    "lucro_acao": 30000,
+    "combo_2": 25000,
+    "combo_3": 20000
+  },
+  "tech_a1": {
+    "nome": "Tech Solutions A1",
+    "tipo": "Multinacional",
+    "preco": 200000,
+    "lucro_acao": 20000,
+    "combo_2": 15000,
+    "combo_3": 10000
+  },
+  "tech_a2": {
+    "nome": "Tech Solutions A2",
+    "tipo": "Multinacional",
+    "preco": 200000,
+    "lucro_acao": 20000,
+    "combo_2": 15000,
+    "combo_3": 10000
+  },
+  "tech_a3": {
+    "nome": "Tech Solutions A3",
+    "tipo": "Multinacional",
+    "preco": 200000,
+    "lucro_acao": 20000,
+    "combo_2": 15000,
+    "combo_3": 10000
+  },
+  "agro_global_a1": {
+    "nome": "Agro Global A1",
+    "tipo": "Multinacional",
+    "preco": 250000,
+    "lucro_acao": 25000,
+    "combo_2": 20000,
+    "combo_3": 15000
+  },
+  "agro_global_a2": {
+    "nome": "Agro Global A2",
+    "tipo": "Multinacional",
+    "preco": 250000,
+    "lucro_acao": 25000,
+    "combo_2": 20000,
+    "combo_3": 15000
+  },
+  "agro_global_a3": {
+    "nome": "Agro Global A3",
+    "tipo": "Multinacional",
+    "preco": 250000,
+    "lucro_acao": 25000,
+    "combo_2": 20000,
+    "combo_3": 15000
+  }
+}

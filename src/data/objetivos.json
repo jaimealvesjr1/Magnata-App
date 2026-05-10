@@ -1,0 +1,74 @@
+[
+  {
+    "titulo": "O Predador Corporativo",
+    "tarefas": [
+      "🏛️ Estado: Enviar 1 propriedade para Licitação do Governo.",
+      "🏢 Propriedades: Tomar o controle de 2 propriedades via Aquisições Hostis.",
+      "💰 Caixa/Saldo: Acumular R$ 1.2M de Patrimônio Líquido Total.",
+      "🎲 Aleatória: Emitir 1 Título de Dívida (Serasa) contra outro jogador."
+    ]
+  },
+  {
+    "titulo": "Titã da Renda Fixa",
+    "tarefas": [
+      "🏛️ Estado: Comprar e resgatar com sucesso 1 Lote de Tesouro Direto.",
+      "🏢 Propriedades: Possuir apenas 2 propriedades físicas na carteira.",
+      "💰 Caixa/Saldo: Acumular R$ 1M aplicados (Fundo DI + Tesouro).",
+      "🎲 Aleatória: Não possuir nenhuma dívida ativa ou atrasada."
+    ]
+  },
+  {
+    "titulo": "O Rei da Alavancagem",
+    "tarefas": [
+      "🏛️ Estado: Contratar e quitar integralmente um empréstimo do BNDES.",
+      "🏢 Propriedades: Possuir 5 propriedades no total (físicas ou ações).",
+      "💰 Caixa/Saldo: Atingir R$ 1.5M de Patrimônio Líquido.",
+      "🎲 Aleatória: Estar com R$ 0 cravados no Fundo DI ao declarar vitória."
+    ]
+  },
+  {
+    "titulo": "Magnata Imobiliário",
+    "tarefas": [
+      "🏛️ Estado: Pagar o Imposto de Renda na Roleta Tributária.",
+      "🏢 Propriedades: Possuir 4 propriedades Residenciais na carteira.",
+      "💰 Caixa/Saldo: Ter R$ 600.000 de Saldo Livre (Conta Corrente).",
+      "🎲 Aleatória: Ter comprado ao menos 1 imóvel de outro jogador via Cartório."
+    ]
+  },
+  {
+    "titulo": "O Barão da Infraestrutura",
+    "tarefas": [
+      "🏛️ Estado: Receber pelo menos 1 Auxílio do Governo via Roleta.",
+      "🏢 Propriedades: Expandir pelo menos 2 propriedades até o seu Nível Máximo.",
+      "💰 Caixa/Saldo: Acumular R$ 600.000 em dinheiro livre na Conta Corrente.",
+      "🎲 Aleatória: Receber 3 ou mais Pontos de Expansão de uma só vez no Pró-Labore."
+    ]
+  },
+  {
+    "titulo": "O Sobrevivente do Sistema",
+    "tarefas": [
+      "🏛️ Estado: Ser alvo do Imposto sobre Grandes Fortunas (IGF) e quitar a dívida.",
+      "🏢 Propriedades: Possuir uma carteira diversificada com 4 propriedades quaisquer.",
+      "💰 Caixa/Saldo: Alcançar R$ 1.5M de Patrimônio Total sem falir.",
+      "🎲 Aleatória: Resgatar um título do Tesouro antecipadamente (com deságio de 20%)."
+    ]
+  },
+  {
+    "titulo": "Muralha de Wall Street",
+    "tarefas": [
+      "🏛️ Estado: Comprar um Título do Tesouro com nome personalizado pelo Governo.",
+      "🏢 Propriedades: Defender com sucesso 1 propriedade de um ataque de Aquisição Hostil.",
+      "💰 Caixa/Saldo: Ter exatamente R$ 0 travados no Fundo DI ao declarar vitória.",
+      "🎲 Aleatória: Girar a roleta e pagar I.R. ou Fiança na alíquota máxima (25%)."
+    ]
+  },
+  {
+    "titulo": "O Senhor das Promissórias",
+    "tarefas": [
+      "🏛️ Estado: Vencer um Pregão Eletrônico (Leilão) contra outros jogadores.",
+      "🏢 Propriedades: Possuir 2 Multinacionais.",
+      "💰 Caixa/Saldo: Acumular R$ 1.8M de Patrimônio Líquido Total.",
+      "🎲 Aleatória: Emitir e receber o pagamento completo de 1 Título de Dívida contra um rival."
+    ]
+  }
+]
