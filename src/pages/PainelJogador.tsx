@@ -247,7 +247,7 @@ export default function PainelJogador() {
       // 1. SALÁRIO FIXO + CÁLCULO DE PONTOS
       const salarioBaseFixo = 200000;
       const imoveisComuns = (jogador.inventario || []).filter(key => propDataTyped[key]?.tipo !== 'Multinacional');
-      const pontosExpansaoGerados = Math.max(0, imoveisComuns.length - 1);
+      const pontosExpansaoGerados = imoveisComuns.length;
 
       // 2. CÁLCULO DA PRODUÇÃO TOTAL (Soma de todos os ativos)
       let lucroTotalAtivos = 0;

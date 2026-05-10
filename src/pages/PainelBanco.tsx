@@ -1,7 +1,7 @@
 // src/pages/PainelBanco.tsx
 import { useState, useRef, useEffect } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
-import { doc, updateDoc, increment, writeBatch, arrayRemove, arrayUnion, deleteDoc, addDoc, collection, setDoc } from 'firebase/firestore';
+import { doc, updateDoc, increment, writeBatch, arrayRemove, arrayUnion, deleteDoc, addDoc, collection, setDoc, deleteField } from 'firebase/firestore';
 import { db } from '../config/firebase';
 import propriedadesData from '../data/propriedades.json';
 import manchetesData from '../data/manchetes.json';
@@ -225,7 +225,12 @@ export default function PainelBanco() {
       const defensorRef = doc(db, 'partidas', salaId!, 'jogadores', aq.defensorId);
       const aqRef = doc(db, 'partidas', salaId!, 'aquisicoes', aq.id);
 
-      batch.update(defensorRef, { inventario: arrayRemove(aq.propriedadeKey), saldo: increment(aq.valorBloqueado) });
+      batch.update(defensorRef, { 
+        inventario: arrayRemove(aq.propriedadeKey), 
+        licitacoes: arrayRemove(aq.propriedadeKey),
+        [`niveisPropriedade.${aq.propriedadeKey}`]: deleteField(),
+        saldo: increment(aq.valorBloqueado) 
+      });
       batch.update(atacanteRef, { inventario: arrayUnion(aq.propriedadeKey) });
       batch.update(aqRef, { status: 'SUCESSO' });
       await batch.commit();
@@ -292,7 +297,9 @@ export default function PainelBanco() {
     setIsProcessing(true);
     try {
       await updateDoc(doc(db, 'partidas', salaId!, 'jogadores', confiscoJogador), {
-        inventario: arrayRemove(confiscoPropriedade)
+        inventario: arrayRemove(confiscoPropriedade),
+        licitacoes: arrayRemove(confiscoPropriedade),
+        [`niveisPropriedade.${confiscoPropriedade}`]: deleteField()
       });
       await registrarLog(`CONFISCO: Estado tomou ${propInfo.nome} de ${jog.nome}`, 0, [confiscoJogador, 'TODOS']);
       toast.success("Propriedade confiscada com sucesso.");
@@ -315,7 +322,10 @@ export default function PainelBanco() {
     
     try {
       const batch = writeBatch(db);
-      batch.update(doc(db, 'partidas', salaId!, 'jogadores', transf.vendedorId), { inventario: arrayRemove(transf.propriedadeKey) });
+      batch.update(doc(db, 'partidas', salaId!, 'jogadores', transf.vendedorId), { 
+        inventario: arrayRemove(transf.propriedadeKey),
+        [`niveisPropriedade.${transf.propriedadeKey}`]: deleteField()
+      });
       batch.update(doc(db, 'partidas', salaId!, 'jogadores', transf.compradorId), { inventario: arrayUnion(transf.propriedadeKey) });
       if (valorImposto > 0) batch.update(doc(db, 'partidas', salaId!, 'jogadores', idPagador), { saldo: increment(-valorImposto) });
       batch.update(doc(db, 'partidas', salaId!), { aliquotaIndex: (idxRoleta + 1) % 7 });
@@ -535,17 +545,29 @@ export default function PainelBanco() {
              <h2 className="text-sm font-bold text-slate-400 uppercase tracking-widest mb-4">🏆 Ranking de Patrimônio</h2>
              <div className="space-y-3 flex-1 overflow-y-auto pr-2 scrollbar-hide max-h-[40vh]">
                {jogadoresRankeados.map((jog, index) => (
-                <div className="flex items-center gap-3 overflow-hidden">
-                  <span className="text-xs font-black text-slate-500 w-4">#{index + 1}</span>
-                  <div className="w-2 h-10 rounded-full shrink-0" style={{ backgroundColor: jog.cor }}></div>
-                  <div>
+                <div key={jog.id} className="flex justify-between items-center p-4 bg-slate-950 rounded-2xl border border-slate-800">
+                  
+                  {/* ESQUERDA: Posição, Cor, Nome e Metas */}
+                  <div className="flex items-center gap-3 overflow-hidden">
+                    <span className="text-xs font-black text-slate-500 w-4">#{index + 1}</span>
+                    <div className="w-2 h-10 rounded-full shrink-0" style={{ backgroundColor: jog.cor }}></div>
+                    <div>
                       <p className="font-bold uppercase text-xs sm:text-sm text-white truncate pr-2">{jog.nome}</p>
                       <div className="flex gap-1 mt-1">
                         {[0,1,2,3].map(i => (
-                          <div key={i} className={`w-2 h-2 rounded-full ${jog.tarefasConcluidas?.[i] ? 'bg-blue-500 shadow-[0_0_5px_#3B82F6]' : 'bg-slate-800'}`}></div>
+                           <div key={i} className={`w-2 h-2 rounded-full ${jog.tarefasConcluidas?.[i] ? 'bg-blue-500 shadow-[0_0_5px_#3B82F6]' : 'bg-slate-800'}`}></div>
                         ))}
                       </div>
+                    </div>
                   </div>
+
+                  {/* DIREITA: Valores Financeiros */}
+                  <div className="text-right shrink-0">
+                    <p className="text-emerald-400 font-mono font-black text-xs sm:text-sm mb-0.5">R$ {formatBRL(calcularPatrimonio(jog))}</p>
+                    <p className="text-[9px] sm:text-[10px] text-slate-400 uppercase font-mono tracking-widest">C/C: R$ {formatBRL(jog.saldo)}</p>
+                    <p className="text-[9px] sm:text-[10px] text-blue-400 uppercase font-mono tracking-widest">Fundo: R$ {formatBRL(jog.poupanca || 0)}</p>
+                  </div>
+                  
                 </div>
               ))}
              </div>
@@ -628,7 +650,9 @@ export default function PainelBanco() {
                       {sal.deducoesEstado > 0 && <p className="text-[9px] text-rose-400 mt-2 font-bold">- R$ {sal.deducoesEstado.toLocaleString('pt-BR')} (Dívidas Estatais)</p>}
                     </div>
                     <div className="flex gap-2 mt-3">
-                      <button onClick={() => processarSalario(sal, 'APROVAR')} className="flex-1 bg-emerald-600 hover:bg-emerald-500 text-white py-3 rounded-lg text-[10px] font-bold uppercase">Pagar & Debitar</button>
+                      <button onClick={() => processarSalario(sal, 'APROVAR')} className="flex-1 bg-emerald-600 hover:bg-emerald-500 text-white py-3 rounded-lg text-[10px] font-bold uppercase tracking-widest\">Pagar & Debitar</button>
+                      
+                      <button onClick={() => processarSalario(sal, 'REJEITAR')} className="px-4 bg-slate-800 text-slate-400 hover:text-rose-500 rounded-lg font-bold transition-colors\">✕</button>
                     </div>
                   </div>
                 ))}
@@ -700,7 +724,7 @@ export default function PainelBanco() {
 
                 {/* 3. Auditoria (IGF) */}
                 <section className="h-fit bg-rose-950/20 p-6 rounded-3xl shadow-lg border border-rose-900/50">
-                  <h2 className="text-xs font-black text-rose-500 uppercase tracking-widest mb-4 flex items-center gap-2"><span>⚖️</span> Auditoria: Grandes Fortunas</h2>
+                  <h2 className="text-xs font-black text-rose-500 uppercase tracking-widest mb-4 flex items-center gap-2"><span>⚖️</span> Auditoria Fiscal</h2>
                   <form onSubmit={aplicarIGF} className="space-y-2">
                     <select value={igfAlvo} onChange={(e) => setIgfAlvo(e.target.value)} required className="w-full p-3 bg-slate-950 text-white border border-rose-900/50 rounded-xl font-bold text-xs outline-none">
                       <option value="">Aplicar multa em...</option>
